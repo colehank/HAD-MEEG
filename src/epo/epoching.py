@@ -27,6 +27,8 @@ class Epocher:
 
         preped_fps: dict = {}
         for (sub, dtype), fps in grouped.items():
+            if dtype == "meg":
+                fps = sorted(fps, key=lambda fp: int(parse_fname(fp)["run"] or 0))
             preped_fps.setdefault(sub, {})[dtype] = fps
 
         self.preped_fps = preped_fps
@@ -258,25 +260,26 @@ class Epocher:
         raws: list[BaseRaw],
         ref_idx: int = 0,
     ) -> list[BaseRaw]:
-        """Align CTF MEG data to head position using specified method."""
-        logger.trace(f"{len(raws)} CTF raws to be aligned, ref: the first raw")
-        ref_info = raws[ref_idx].info
+        """Interpolate each MEG run onto the reference run's sensor geometry."""
+        reference = raws[ref_idx]
+        ref_info = reference.info
         for raw in tqdm(
-            raws[1:], desc="Aligning MEG head positions", position=1, leave=False
+            raws, desc="Aligning MEG head positions", position=1, leave=False
         ):
-            this_info = raw.info
-            map = mne.forward._map_meg_or_eeg_channels(
-                ref_info, this_info, mode="accurate", origin=(0.0, 0.0, 0.04)
+            if raw is reference:
+                continue
+            if raw.ch_names != reference.ch_names:
+                if set(raw.ch_names) != set(reference.ch_names):
+                    raise ValueError("MEG runs must have the same sensor names.")
+                raw.reorder_channels(reference.ch_names)
+            mapping = mne.forward._map_meg_or_eeg_channels(
+                info_from=raw.info,
+                info_to=ref_info,
+                mode="accurate",
+                origin=(0.0, 0.0, 0.04),
             )
-            ori_data = raw.get_data(picks="meg")
-            aligned_data = map @ ori_data
-
-            raw._data = aligned_data
-            raw.info.update(
-                {
-                    "dev_head_t": ref_info["dev_head_t"],
-                }
-            )
+            raw._data = mapping @ raw._data
+            raw.info["dev_head_t"] = ref_info["dev_head_t"]
         return raws
 
     def _baseline_correction(
