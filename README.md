@@ -41,30 +41,6 @@ For data-dependent commands, download HAD-MEEG from OpenNeuro
 
 ## Usage
 
-### Running Analysis Scripts
-Run individual scripts from the repository root:
-
-```bash
-uv run scripts/step-1_preprocessing.py
-uv run scripts/step-2a_epoching.py
-```
-
-`step-1` preprocesses the selected raw recordings and opens the manual ICA
-review if matching labels are unavailable. `step-2a` discovers runs from the
-BIDS recordings, accepts both the published and generated preproc layouts,
-and requires `detailed_events/sub-XX_events.tsv` for each participant. Obtain
-those tables from the released derivatives. The raw BIDS event sidecars
-contain timing and trigger codes, while the detailed tables provide the
-stimulus labels and behavioral responses. Use a working derivatives directory
-when regenerating epochs, since `step-2a` replaces same-named files.
-
-With only the shared epochs, calculate split-half scores directly:
-
-```bash
-uv run scripts/step-4d_evoked-response.py --epochs-dir /path/to/epochs \
-  --output-dir results/evoked-response --scores-only
-```
-
 ### Working with Epochs
 
 #### Filtering by Action Class
