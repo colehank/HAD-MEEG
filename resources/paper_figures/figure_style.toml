@@ -1,0 +1,35 @@
+# The main figures share the 297 mm landscape A4 width.
+[default]
+font = "Helvetica"
+text_scale = 1.0
+width_mm = 297
+png_dpi = 330
+tiff_dpi = 600
+
+# Physical sizes, in pt, measured after placement on the final page.
+[typography]
+panel = 18
+heading = 15.5
+body = 14
+axis = 14
+tick = 12
+legend = 12
+plot_label = 12
+annotation = 11.5
+tree = 12
+taxonomy_leaf = 6.4
+taxonomy_branch = 15.5
+taxonomy_title = 28
+superscript = 8.5
+
+[layout]
+panel_gap_mm = 6
+edge_mm = 3
+label_gap_mm = 1.5
+y_tick_gap_mm = 2.5
+y_label_gap_mm = 13
+y_label_line_mm = 5.5
+workflow_tool_right_mm = 6
+workflow_tool_bottom_mm = 1.5
+workflow_legend_label_mm = 3
+workflow_legend_gap_mm = 15

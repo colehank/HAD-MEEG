@@ -32,25 +32,37 @@ pip install -r requirements.txt
 
 ## Configuration
 
-1. Download `HAD-MEEG` from OpenNeuro [ds007353](https://openneuro.org/datasets/ds007353)
-
-1. Rename `.env_example` to  `.env`.
-
-2. Edit `.env` and set `MEEG_BIDS_ROOT` to the path of the `HAD-MEEG`'s root directory on your machine.  The `.env` file is loaded at runtime to locate the dataset.
-
-After this, you should be able to run all analyses in `scripts/`.
+For data-dependent commands, download HAD-MEEG from OpenNeuro
+[ds007353](https://openneuro.org/datasets/ds007353), copy `.env_example` to
+`.env`, and set `MEEG_BIDS_ROOT` to the directory containing
+`dataset_description.json`. `MEEG_DERIVATIVES_ROOT` defaults to
+`<BIDS_ROOT>/derivatives`. Set it explicitly if the directories are separate.
+`MEEG_RESULTS_ROOT` controls the output of the individual analysis scripts.
 
 ## Usage
 
 ### Running Analysis Scripts
-All preprocessing and analysis scripts are in the `scripts/` directory. Run them from the project root:
+Run individual scripts from the repository root:
 
 ```bash
-# Using uv
-uv run scripts/step-*.py
+uv run scripts/step-1_preprocessing.py
+uv run scripts/step-2a_epoching.py
+```
 
-# Or using Python directly
-python scripts/step-*.py
+`step-1` preprocesses the selected raw recordings and opens the manual ICA
+review if matching labels are unavailable. `step-2a` discovers runs from the
+BIDS recordings, accepts both the published and generated preproc layouts,
+and requires `detailed_events/sub-XX_events.tsv` for each participant. Obtain
+those tables from the released derivatives. The raw BIDS event sidecars
+contain timing and trigger codes, while the detailed tables provide the
+stimulus labels and behavioral responses. Use a working derivatives directory
+when regenerating epochs, since `step-2a` replaces same-named files.
+
+With only the shared epochs, calculate split-half scores directly:
+
+```bash
+uv run scripts/step-4d_evoked-response.py --epochs-dir /path/to/epochs \
+  --output-dir results/evoked-response --scores-only
 ```
 
 ### Working with Epochs

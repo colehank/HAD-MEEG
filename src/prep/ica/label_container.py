@@ -37,8 +37,8 @@ class ICALabels:
 
 
 class ICAData:
-    def __init__(self, bids: BIDSPath):
-        self.ica_path: ICAPath = self._get_ica_path(bids)
+    def __init__(self, bids: BIDSPath, *, derivatives_root: Path | None = None):
+        self.ica_path: ICAPath = self._get_ica_path(bids, derivatives_root)
 
         self.candidate_labels = [
             "brain",
@@ -68,12 +68,12 @@ class ICAData:
         else:
             raise ValueError(f"labels must belongs to {self.candidate_labels}")
 
-    def _get_ica_path(self, bids: BIDSPath) -> ICAPath:
+    def _get_ica_path(self, bids: BIDSPath, derivatives_root: Path | None) -> ICAPath:
         sub = bids.subject
         ses = bids.session
         dtype = bids.datatype
         basename = bids.basename
-        preproc_dir = bids.root / "derivatives" / "preproc"
+        preproc_dir = (derivatives_root or bids.root / "derivatives") / "preproc"
         this_dir = preproc_dir / f"sub-{sub}" / f"ses-{ses}" / dtype
         base_name = this_dir / f"{basename}_desc-ica_{dtype}"
         ica_tsv = base_name.with_suffix(".tsv")

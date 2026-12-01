@@ -6,25 +6,22 @@ This script generates a 2x2 grid plot comparing PSD across all channels for:
 """
 
 # %%
-import matplotlib.cm as cm
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import mne
 import numpy as np
+from matplotlib import colormaps
 from matplotlib import font_manager as fm
 from matplotlib.gridspec import GridSpec
 from mne.io import BaseRaw
 from mne_bids import read_raw_bids
 from loguru import logger
 from src import DataConfig, PlotConfig
+from src.viz.paper_figures import PSD_EXAMPLE, example_recordings
 
 # Configuration
 cfg_data = DataConfig()
 cfg_plot = PlotConfig()
-
-subject = "01"
-session = "action"
-run = "01"
 
 # Output configuration
 save_dir = cfg_data.results_root / "prepshow-fline"
@@ -79,7 +76,7 @@ def align_raw(raw: BaseRaw, params: dict[str, float]) -> BaseRaw:
 def plot_psd_all_channels(
     psd: mne.time_frequency.Spectrum,
     ax: plt.Axes,
-    colors: list,
+    colors: dict,
     alpha: float = 0.15,
     linewidth: float = 0.5,
 ) -> None:
@@ -88,7 +85,7 @@ def plot_psd_all_channels(
     Args:
         psd: Computed power spectral density object.
         ax: Matplotlib axes to plot on.
-        colors: List of colors for each channel.
+        colors: Map from channel name to its plotting color.
         alpha: Transparency level for channel lines (0-1).
         linewidth: Width of channel lines.
     """
@@ -103,11 +100,11 @@ def plot_psd_all_channels(
     psd_data_db -= psd_data_db_mean
 
     # Plot each channel
-    for i in range(psd_data_db.shape[0]):
+    for name, channel_psd in zip(psd.ch_names, psd_data_db, strict=True):
         ax.plot(
             freqs,
-            psd_data_db[i, :],
-            color=colors[i],
+            channel_psd,
+            color=colors[name],
             alpha=alpha,
             linewidth=linewidth,
         )
@@ -117,12 +114,12 @@ def plot_psd_all_channels(
 # Main execution
 if __name__ == "__main__":
     # Load raw and preprocessed data
-    run_idx = int(run) - 1
-    raw_meg = read_raw_bids(cfg_data.source[subject]["meg"][run_idx])
-    raw_eeg = read_raw_bids(cfg_data.source[subject]["eeg"][run_idx])
+    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data, PSD_EXAMPLE)
+    raw_meg = read_raw_bids(meg)
+    raw_eeg = read_raw_bids(eeg)
     logger.info("Loaded raw MEG and EEG data.")
-    clean_meg = mne.io.read_raw(cfg_data.preprocessed[subject]["meg"][run_idx])
-    clean_eeg = mne.io.read_raw(cfg_data.preprocessed[subject]["eeg"][run_idx])
+    clean_meg = mne.io.read_raw(preproc_meg)
+    clean_eeg = mne.io.read_raw(preproc_eeg)
 
     # Align raw data to match preprocessing parameters
     align_params = {
@@ -140,11 +137,15 @@ if __name__ == "__main__":
     clean_psd_meg = clean_meg.compute_psd()
     clean_psd_eeg = clean_eeg.compute_psd()
 
-    # Setup colormaps for visualization
-    cmap_raw = cm.get_cmap("Spectral_r", N_COLORS)
-    cmap_clean = cm.get_cmap("Spectral", N_COLORS)
-    colors_raw = [cmap_raw(i / (N_COLORS - 1)) for i in range(N_COLORS)]
-    colors_clean = [cmap_clean(i / (N_COLORS - 1)) for i in range(N_COLORS)]
+    # Give a recorded channel the same color before and after preprocessing.
+    cmap = colormaps["Spectral_r"].resampled(N_COLORS)
+    palette = [cmap(i / (N_COLORS - 1)) for i in range(N_COLORS)]
+    meg_colors = dict(
+        zip(raw_psd_meg.ch_names, palette[: len(raw_psd_meg.ch_names)], strict=True)
+    )
+    eeg_colors = dict(
+        zip(raw_psd_eeg.ch_names, palette[: len(raw_psd_eeg.ch_names)], strict=True)
+    )
 
     # Create custom formatter for x-axis ticks
     freq_formatter = ticker.FuncFormatter(
@@ -161,18 +162,17 @@ if __name__ == "__main__":
     ax1 = fig.add_subplot(gs[:1, :1], sharex=ax3, sharey=ax3)  # Top-left: MEG raw
     ax2 = fig.add_subplot(gs[:1, 1:], sharex=ax4, sharey=ax4)  # Top-right: EEG raw
 
-    # Plot PSD for all channels (raw data uses reversed colormap, clean uses normal)
     plot_psd_all_channels(
-        raw_psd_meg, ax=ax1, colors=colors_raw, alpha=ALPHA, linewidth=LINEWIDTH
+        raw_psd_meg, ax=ax1, colors=meg_colors, alpha=ALPHA, linewidth=LINEWIDTH
     )
     plot_psd_all_channels(
-        raw_psd_eeg, ax=ax2, colors=colors_raw, alpha=ALPHA, linewidth=LINEWIDTH
+        raw_psd_eeg, ax=ax2, colors=eeg_colors, alpha=ALPHA, linewidth=LINEWIDTH
     )
     plot_psd_all_channels(
-        clean_psd_meg, ax=ax3, colors=colors_clean, alpha=ALPHA, linewidth=LINEWIDTH
+        clean_psd_meg, ax=ax3, colors=meg_colors, alpha=ALPHA, linewidth=LINEWIDTH
     )
     plot_psd_all_channels(
-        clean_psd_eeg, ax=ax4, colors=colors_clean, alpha=ALPHA, linewidth=LINEWIDTH
+        clean_psd_eeg, ax=ax4, colors=eeg_colors, alpha=ALPHA, linewidth=LINEWIDTH
     )
 
     # Configure axes appearance
@@ -203,25 +203,25 @@ if __name__ == "__main__":
     # Add panel labels
     label_font = FONTSIZE + 2
     label_params = {
-        "transform": ax1.transAxes,
         "fontsize": label_font,
         "verticalalignment": "top",
         "horizontalalignment": "right",
     }
 
-    ax1.text(0.95, 0.95, "MEG-raw", **label_params)
-    ax2.text(0.95, 0.95, "EEG-raw", **label_params)
-    ax3.text(0.95, 0.95, "MEG-cleaned", **label_params)
-    ax4.text(0.95, 0.95, "EEG-cleaned", **label_params)
+    ax1.text(0.95, 0.95, "MEG-raw", transform=ax1.transAxes, **label_params)
+    ax2.text(0.95, 0.95, "EEG-raw", transform=ax2.transAxes, **label_params)
+    ax3.text(0.95, 0.95, "MEG-cleaned", transform=ax3.transAxes, **label_params)
+    ax4.text(0.95, 0.95, "EEG-cleaned", transform=ax4.transAxes, **label_params)
 
     # Save figure
     plt.show()
-    fig.savefig(
-        save_dir / "fline.svg",
-        dpi=300,
-        bbox_inches="tight",
-        transparent=True,
-    )
+    with plt.rc_context({"svg.fonttype": "none"}):
+        fig.savefig(
+            save_dir / "fline.svg",
+            dpi=300,
+            bbox_inches="tight",
+            transparent=True,
+        )
     fig.savefig(
         save_dir / "fline.png",
         dpi=300,

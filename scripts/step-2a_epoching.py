@@ -6,7 +6,6 @@ from src import Epocher, DataConfig, AnalyseConfig
 
 cfg_data = DataConfig()
 cfg_anal = AnalyseConfig()
-epocher = Epocher(cfg_data)
 # %%
 # Runtime configuration
 N_JOBS: int = cfg_anal.n_jobs
@@ -21,7 +20,24 @@ SFREQ: float = 250.0  # resampling frequency
 
 
 if __name__ == "__main__":
-    epocher.run(
+    recordings = cfg_data.source_bids_list
+    if not recordings:
+        raise SystemExit("No MEG or EEG recordings found under MEEG_BIDS_ROOT.")
+    missing = [
+        str(path)
+        for raw in recordings
+        if not (path := cfg_data.preprocessed_path(raw)).is_file()
+    ]
+    missing.extend(
+        str(cfg_data.derivatives_root / "detailed_events" / f"sub-{sub}_events.tsv")
+        for sub in sorted(
+            {raw.subject for raw in recordings} - cfg_data.detailed_events.keys()
+        )
+    )
+    if missing:
+        raise SystemExit("Missing epoching inputs:\n  " + "\n  ".join(missing))
+
+    Epocher(cfg_data).run(
         n_jobs=N_JOBS,
         tmin=TMIN,
         tmax=TMAX,

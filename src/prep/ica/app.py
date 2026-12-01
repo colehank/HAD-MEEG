@@ -91,7 +91,7 @@ def load_bids(base):
         return jsonify({"error": "BIDS not found"}), 404
 
     bids = all_bids_base[base]
-    data = ICAData(bids)
+    data = ICAData(bids, derivatives_root=app.config.get("DERIVATIVES_ROOT"))
 
     # Get component info
     comp_ids = sorted(data.ica_path.comp_pngs.keys(), key=lambda x: int(x))
@@ -128,7 +128,7 @@ def get_main_image(base):
         return jsonify({"error": "BIDS not found"}), 404
 
     bids = all_bids_base[base]
-    data = ICAData(bids)
+    data = ICAData(bids, derivatives_root=app.config.get("DERIVATIVES_ROOT"))
 
     return send_file(str(data.ica_path.all_png), mimetype="image/png")
 
@@ -140,7 +140,7 @@ def get_comp_image(base, comp_id):
         return jsonify({"error": "BIDS not found"}), 404
 
     bids = all_bids_base[base]
-    data = ICAData(bids)
+    data = ICAData(bids, derivatives_root=app.config.get("DERIVATIVES_ROOT"))
 
     if comp_id not in data.ica_path.comp_pngs:
         return jsonify({"error": "Component not found"}), 404
@@ -159,7 +159,7 @@ def save_labels():
         return jsonify({"error": "BIDS not found"}), 404
 
     bids = all_bids_base[base]
-    data = ICAData(bids)
+    data = ICAData(bids, derivatives_root=app.config.get("DERIVATIVES_ROOT"))
 
     try:
         # Update manual labels
@@ -186,7 +186,7 @@ def skip_bids():
         return jsonify({"error": "BIDS not found"}), 404
 
     bids = all_bids_base[base]
-    data = ICAData(bids)
+    data = ICAData(bids, derivatives_root=app.config.get("DERIVATIVES_ROOT"))
 
     # Use auto labels as manual labels
     auto_labels = data.ica_labels.auto_labels
@@ -206,11 +206,14 @@ def run_app(
     bids_list: list,
     host: str = "0.0.0.0",
     port: int = 5000,
+    *,
+    derivatives_root: Path | None = None,
 ):
     global all_bids_base, process_file_path
 
     # Convert process_file to Path object if it's a string
     process_file_path = Path(process_file)
     all_bids_base = {bids.basename: bids for bids in bids_list}
+    app.config["DERIVATIVES_ROOT"] = derivatives_root
 
     app.run(debug=True, host=host, port=port)
