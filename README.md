@@ -41,56 +41,6 @@ For data-dependent commands, download HAD-MEEG from OpenNeuro
 
 ## Usage
 
-### Generate the paper figures
-
-Set `MEEG_BIDS_ROOT` in `.env` to the complete HAD-MEEG dataset, including the
-raw recordings and the published `derivatives/preproc`, `derivatives/epochs`,
-and `derivatives/detailed_events` directories. Install `rsvg-convert` with
-`brew install librsvg` on macOS or `sudo apt install librsvg2-bin` on Debian and
-Ubuntu. From the repository root, run
-
-```bash
-uv run scripts/make_figures.py
-```
-
-Each artifact is exported as SVG, PDF, and PNG. Figures 1–3 are single-panel
-figures. Figures 4–7 also have lettered panel exports. The combined PDF contains
-one landscape A4 page per figure.
-
-`fig6` shares a participant axis across its three rows. Its individual panels
-include their own participant labels.
-
-```text
-results/figs/
-├── fig1/fig1.{svg,pdf,png}
-├── …
-├── fig6/fig6.{svg,pdf,png}
-├── fig6/fig6-a.{svg,pdf,png}
-├── fig6/fig6-b.{svg,pdf,png}
-├── fig6/fig6-c.{svg,pdf,png}
-├── fig7/…
-└── all_figs.pdf
-```
-
-Use `--bids-root` to select a dataset for one run or `--output-dir` to choose
-the figure directory. When using `--bids-root`, derivatives default to its
-`derivatives/` subdirectory. Pass `--derivatives-root` to override that path.
-
-Use `--figures` to build a subset. For example, the following command requires
-only the repository assets and works without a dataset or `.env`:
-
-```bash
-uv run scripts/make_figures.py --figures fig1 fig2 fig3 fig5 fig7
-```
-
-Figure 4 needs raw and preprocessed MEG and EEG for `sub-01/run-01` and
-`sub-02/run-02`. Figure 6 needs detailed event tables, raw MEG runs for head
-movement, at least one raw EEG file per recorded EEG participant for the
-modality labels, and the complete paper cohort's 250 Hz epochs. The command
-lists missing input files before rendering the selected figures. A build of
-all seven figures refreshes `all_figs.pdf`. Figure 7 uses the archived 200 Hz
-RSA values and artwork in `resources/paper_figures/`.
-
 ### Running Analysis Scripts
 Run individual scripts from the repository root:
 

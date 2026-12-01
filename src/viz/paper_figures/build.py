@@ -160,7 +160,7 @@ def extract_panel(root, key):
     return output
 
 
-def export_svg(root, stem, dpi):
+def export_svg(root, stem, dpi, *, tiff_dpi):
     svg, pdf, png = (
         stem.with_suffix(extension) for extension in (".svg", ".pdf", ".png")
     )
@@ -171,7 +171,11 @@ def export_svg(root, stem, dpi):
         check=True,
     )
     with pymupdf.open(pdf) as document:
-        document[0].get_pixmap(dpi=dpi, alpha=True).save(png)
+        page = document[0]
+        page.get_pixmap(dpi=dpi, alpha=True).save(png)
+        page.get_pixmap(dpi=tiff_dpi, colorspace=pymupdf.csRGB).pil_save(
+            stem.with_suffix(".tiff"), compression="tiff_lzw"
+        )
 
 
 def combine_pdfs(directory):
@@ -228,7 +232,8 @@ def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGUR
             )
             figure = build_svg(name, style, generated)
             dpi = style["png_dpi"]
-            export_svg(figure, directory / name, dpi)
+            tiff_dpi = style["tiff_dpi"]
+            export_svg(figure, directory / name, dpi, tiff_dpi=tiff_dpi)
             panel_source = (
                 build_svg(name, style, generated, standalone_panels=True)
                 if name == "fig6"
@@ -240,6 +245,7 @@ def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGUR
                     extract_panel(panel_source, key),
                     directory / f"{name}-{letter}",
                     dpi,
+                    tiff_dpi=tiff_dpi,
                 )
             print(f"Rendered {name}.", flush=True)
         if complete:

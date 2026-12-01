@@ -4,6 +4,7 @@ font = "Helvetica"
 text_scale = 1.0
 width_mm = 297
 png_dpi = 330
+tiff_dpi = 600
 
 # Physical sizes, in pt, measured after placement on the final page.
 [typography]
