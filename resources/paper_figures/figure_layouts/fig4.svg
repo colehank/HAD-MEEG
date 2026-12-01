@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     xmlns:figurefirst="http://flyranch.github.io/figurefirst/"
+     width="297mm" height="219.0375mm" viewBox="0 0 640 472"
+     font-family="Helvetica" fill="#161616">
+  <g id="panel-guides" inkscape:groupmode="layer" inkscape:label="Panel positions">
+    <rect id="psd-guide" inkscape:label="PSD" x="16" y="19" width="616" height="186"
+          fill="#cfe5f4" fill-opacity="0.25" stroke="#4380ab" stroke-dasharray="4 3">
+      <figurefirst:axis figurefirst:name="psd"/>
+    </rect>
+    <rect id="ica-guide" inkscape:label="ICA" x="16" y="235" width="616" height="232"
+          fill="#e0eecf" fill-opacity="0.25" stroke="#6b933c" stroke-dasharray="4 3">
+      <figurefirst:axis figurefirst:name="ica"/>
+    </rect>
+  </g>
+  <g id="panel-letters" inkscape:groupmode="layer" inkscape:label="Panel letters" font-weight="bold">
+    <text x="7" y="17" font-size="16">a</text>
+    <text x="7" y="233" font-size="16">b</text>
+  </g>
+</svg>

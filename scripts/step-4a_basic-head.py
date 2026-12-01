@@ -3,23 +3,24 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
+from mne.io import read_info
 from mne.io.constants import FIFF
 from mne.transforms import apply_trans, invert_transform
 from mne_bids import BIDSPath, read_raw_bids
 from src import DataConfig, PlotConfig
+from src.viz.participant_quality import (
+    PANEL_SIZE,
+    plot_subject_medians,
+    save_quality_panel,
+    single_modality_labels,
+)
 
-cfg_data = DataConfig()
 cfg_plot = PlotConfig()
-SAVE_DIR = cfg_data.results_root / "basic-head"
-SAVE_DIR.mkdir(parents=True, exist_ok=True)
 
 FONT_PATH = cfg_plot.font_path
-FONT_SIZE = cfg_plot.font_size
 ELECTRODES = ["nas", "lpa", "rpa"]
-N_PARTICIPANTS = cfg_data.source_df.query("datatype == 'meg'")["subject"].nunique()
 # CTF fiducial names -> FIFF cardinal identifiers (read from each run's .fif header)
 _CARDINAL_IDENT = {
     "nas": FIFF.FIFFV_POINT_NASION,
@@ -121,13 +122,20 @@ class SensorDataLoader:
             print(f"File not found: {bids.fpath}")
             return None
 
-        raw = read_raw_bids(bids, verbose="ERROR")
+        if bids.extension == ".fif":
+            info = read_info(bids.fpath, verbose="ERROR")
+        else:
+            with read_raw_bids(bids, verbose="ERROR") as raw:
+                info = raw.info
+        if info["dev_head_t"] is None:
+            print(f"Missing device-to-head transform in {bids.fpath}")
+            return None
         cardinals = {
             d["ident"]: d["r"]
-            for d in raw.info["dig"] or []
+            for d in info["dig"] or []
             if d["kind"] == FIFF.FIFFV_POINT_CARDINAL
         }
-        head_to_dev = invert_transform(raw.info["dev_head_t"])
+        head_to_dev = invert_transform(info["dev_head_t"])
 
         row: Dict[str, Any] = {
             "subjects": int(bids.subject),
@@ -249,6 +257,10 @@ class HeadMovementAnalyzer:
             )
 
         self.head_motion = pd.DataFrame(motion_records)
+        if self.head_motion.empty:
+            self.head_motion = pd.DataFrame(
+                columns=["subjects", "session", "from_run", "run", "motion", "type"]
+            )
         return self.head_motion
 
     def _compute_within_session_movement(
@@ -272,16 +284,21 @@ class HeadMovementAnalyzer:
         motion_records: List[Dict[str, Any]] = []
         sessions = participant_data["session"].unique()
         for session in sessions:
-            session_data = participant_data[participant_data["session"] == session]
+            session_data = participant_data[
+                participant_data["session"] == session
+            ].sort_values("run")
             runs = session_data["run"].values
             coords = self._extract_coordinates(session_data)
 
             for i in range(len(runs) - 1):
+                if runs[i + 1] != runs[i] + 1:
+                    continue
                 avg_motion = self._compute_average_motion(coords, i, i + 1)
                 motion_records.append(
                     {
                         "subjects": subjects,
                         "session": session,
+                        "from_run": runs[i],
                         "run": runs[i + 1],
                         "motion": avg_motion,
                         "type": "within-session",
@@ -391,174 +408,93 @@ class HeadMovementAnalyzer:
         ]
         return np.mean(distances)
 
-    def plot_head_motion(self, figsize=(12, 3)) -> None:
-        fig, ax = plt.subplots(figsize=figsize, dpi=300)
-
-        _plot_head_motion = self.head_motion[
-            self.head_motion["motion"] <= 2
-        ].reset_index(drop=True)
-        print(f"droped cols: \n{self.head_motion[self.head_motion['motion'] > 2]}")
-        sns.violinplot(
-            data=_plot_head_motion,
-            x="subjects",
-            y="motion",
-            hue="type",
-            inner=None,
-            ax=ax,
-            linewidth=0,
-            density_norm="width",
-            palette=self.colors,
-            legend=False,
-            native_scale=True,
-            cut=0,
-        )
-        sns.boxplot(
-            data=_plot_head_motion,
-            x="subjects",
-            y="motion",
-            showcaps=True,
-            boxprops={
-                "facecolor": "dimgray",
-                "edgecolor": "dimgray",
-                "alpha": 0.6,
-                "linewidth": 0.8,
-            },
-            showfliers=False,  # 这里顺便关掉极端离群点的marker
-            whiskerprops={"linewidth": 1.0, "color": "dimgray"},
-            medianprops={"color": "lightgoldenrodyellow", "linewidth": 2.2},
-            width=0.15,
-            ax=ax,
-            native_scale=True,
-        )
-
-        ax.spines["right"].set_visible(False)
-        ax.spines["top"].set_visible(False)
-        ax.set_xlim(0, 31)
-        ax.set_xticks(np.arange(1, self.n_participants + 1))
-        # ax.set_xticklabels(format(i, '02d') for i in range(1, self.n_participants + 1))
-        ax.set_ylim(0, 0.8)
-        ax.set_yticks(np.arange(0, 0.9, 0.4))
-        ax.tick_params(axis="x", labelsize=self.fontsize - 2)
-        ax.tick_params(axis="y", labelsize=self.fontsize - 2)
-        ax.set_xlabel("Subject", fontsize=self.fontsize)
-        ax.set_ylabel("Head motion (mm)", fontsize=self.fontsize)
-        plt.tight_layout()
-        return fig
+    def plot_head_motion(self, figsize=PANEL_SIZE, *, modality_labels=None):
+        """Draw the Figure 6b participant medians and consecutive-run measurements."""
+        return plot_head_motion(self, figsize=figsize, modality_labels=modality_labels)
 
     def print_motion_statistics(self) -> None:
-        """
-        Calculate and print median head motion statistics.
-
-        Returns
-        -------
-        None
-            The function prints the statistics to the console.
-        """
-        within_motion = self.head_motion[self.head_motion["type"] == "within-session"]
-        between_motion = self.head_motion[self.head_motion["type"] == "between-session"]
-
-        within_sub = within_motion.groupby("subjects")["motion"].mean()
-        between_sub = between_motion.groupby("subjects")["motion"].mean()
-
-        print(
-            f"Within-session: median {within_sub.median():.3f} mm, mean {within_sub.mean():.3f} mm, std {within_sub.std():.3f} mm"
-        )
-        print(
-            f"Between-session: median {between_sub.median():.3f} mm, mean {between_sub.mean():.3f} mm, std {between_sub.std():.3f} mm"
-        )
-
-
-def plot_head_motion(self, figsize=(12, 3)) -> None:
-    fig, ax = plt.subplots(figsize=figsize, dpi=300)
-
-    # 过滤 motion
-    df = self.head_motion[self.head_motion["motion"] <= 2].reset_index(
-        drop=True
-    )  # for the plot's scale will be better
-    print(f"droped cols: \n{self.head_motion[self.head_motion['motion'] > 2]}")
-
-    subjects = sorted(df["subjects"].unique())
-    subj_to_idx = {s: i for i, s in enumerate(subjects)}
-    df = df.copy()
-    df["subj_idx"] = df["subjects"].map(subj_to_idx)
-
-    sns.barplot(
-        data=df,
-        x="subj_idx",
-        y="motion",
-        estimator=np.median,
-        errorbar=None,
-        width=0.6,
-        color=COLOR_MEG,
-        alpha=1,
-        ax=ax,
-        zorder=1,
-    )
-
-    rng = np.random.default_rng(0)
-    jitter = 0.1
-
-    for i, s in enumerate(subjects):
-        df_sub = df[df["subjects"] == s]
-
-        for _, row in df_sub.iterrows():
-            x_jitter = rng.uniform(-jitter, jitter)
-            x_val = i + x_jitter
-            y_val = row["motion"]
-            ax.scatter(
-                x_val,
-                y_val,
-                s=10,
-                alpha=0.6,
-                color="lightgray",
-                edgecolor="dimgray",
-                zorder=2,
+        """Summarize all measurements by taking one mean per participant (cm)."""
+        for kind, data in self.head_motion.groupby("type", sort=False):
+            means = data.groupby("subjects")["motion"].mean()
+            print(
+                f"{kind.capitalize()}: {len(data)} measurements, {len(means)} participants; "
+                f"median {means.median():.3f} cm, mean {means.mean():.3f} cm, "
+                f"std {means.std():.3f} cm"
             )
 
-    ax.spines["right"].set_visible(False)
-    ax.spines["top"].set_visible(False)
-    ax.set_xlim(-0.5, self.n_participants - 0.5)
-    ax.set_xticks(np.arange(self.n_participants))
-    ax.set_xticklabels(np.arange(1, self.n_participants + 1))
-    ax.set_ylim(0, 0.8)
-    ax.set_yticks(np.arange(0, 0.9, 0.4))
-    ax.tick_params(axis="x", labelsize=self.fontsize - 2)
-    ax.tick_params(axis="y", labelsize=self.fontsize - 2)
-    ax.set_xlabel("Subject", fontsize=self.fontsize)
-    ax.set_ylabel("Head motion (mm)", fontsize=self.fontsize)
-    plt.tight_layout()
-    return fig
+
+def plot_head_motion(
+    analyzer,
+    figsize=PANEL_SIZE,
+    *,
+    recorded_subjects=None,
+    modality_labels=None,
+    **layout,
+):
+    data = analyzer.head_motion
+    within = (
+        data.loc[data["type"] == "within-session"]
+        .reindex(columns=["subjects", "session", "from_run", "run", "motion"])
+        .rename(columns={"subjects": "subject"})
+    )
+    if recorded_subjects is None:
+        recorded_subjects = set(analyzer.sensor_data["subjects"])
+    # For display only, omit the 2.2885 cm point for sub-19, runs 07–08.
+    # Use all displacements for the participant medians and reported statistics.
+    omitted = (
+        within["subject"].eq(19)
+        & within["session"].eq("ses-meg")
+        & within["from_run"].eq(7)
+        & within["run"].eq(8)
+        & within["motion"].gt(0.8)
+    )
+    return plot_subject_medians(
+        within,
+        "motion",
+        ylabel="MEG head motion (cm)",
+        color=COLOR_MEG,
+        lower_ticks=[0, 0.2, 0.4, 0.6, 0.8],
+        scatter_data=within.loc[~omitted],
+        figsize=figsize,
+        **layout,
+        unavailable_measurements=recorded_subjects - set(within["subject"]),
+        modality_labels=modality_labels,
+    )
 
 
-# %%
-if __name__ == "__main__":
-    meg_bids = [bp for bp in cfg_data.source_bids_list if bp.datatype == "meg"]
+def render_panel(config, *, table_path=None, **layout):
+    """Render Figure 6b from the configured MEG runs."""
+    recordings = config.source_bids_list
+    meg_bids = [bp for bp in recordings if bp.datatype == "meg"]
     data_loader = SensorDataLoader(bids_list=meg_bids, electrodes=ELECTRODES)
     sensor_data = data_loader.load_sensor_positions()
 
-    cmap = plt.get_cmap(COLORMAP, 10)
-    colors = [cmap(i / (10 - 1)) for i in range(10)]
-    colors = [colors[2], colors[-3]]
-    fontsize = 20
+    recorded = {int(bp.subject) for bp in meg_bids}
+    eeg = {int(bp.subject) for bp in recordings if bp.datatype == "eeg"}
     analyzer = HeadMovementAnalyzer(
         sensor_data=sensor_data,
         electrodes=ELECTRODES,
-        n_participants=N_PARTICIPANTS,
-        results_dir=SAVE_DIR,
-        colors=colors,
-        fontsize=fontsize,
+        n_participants=len(recorded),
+        results_dir=config.results_root / "basic-head",
+        colors=[COLOR_MEG, COLOR_EEG],
+        fontsize=20,
     )
     analyzer.compute_head_movement()
     analyzer.print_motion_statistics()
-
-    sensor_data.to_csv(SAVE_DIR / "MEG-head_motion.csv", index=False)
-    # %%
-    fig = plot_head_motion(analyzer)
-    fig.savefig(
-        SAVE_DIR / "MEG-head_motion.png", dpi=300, bbox_inches="tight", transparent=True
-    )
-    fig.savefig(
-        SAVE_DIR / "MEG-head_motion.svg", dpi=300, bbox_inches="tight", transparent=True
+    if table_path is not None:
+        sensor_data.to_csv(table_path, index=False)
+    return plot_head_motion(
+        analyzer,
+        recorded_subjects=recorded,
+        modality_labels=single_modality_labels(recorded, eeg),
+        **layout,
     )
 
-# %%
+
+if __name__ == "__main__":
+    config = DataConfig()
+    out = config.results_root / "basic-head"
+    out.mkdir(parents=True, exist_ok=True)
+    fig = render_panel(config, table_path=out / "MEG-head_motion.csv")
+    save_quality_panel(fig, out / "MEG-head_motion")
+    plt.close(fig)

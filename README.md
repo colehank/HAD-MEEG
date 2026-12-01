@@ -32,25 +32,87 @@ pip install -r requirements.txt
 
 ## Configuration
 
-1. Download `HAD-MEEG` from OpenNeuro [ds007353](https://openneuro.org/datasets/ds007353)
-
-1. Rename `.env_example` to  `.env`.
-
-2. Edit `.env` and set `MEEG_BIDS_ROOT` to the path of the `HAD-MEEG`'s root directory on your machine.  The `.env` file is loaded at runtime to locate the dataset.
-
-After this, you should be able to run all analyses in `scripts/`.
+For data-dependent commands, download HAD-MEEG from OpenNeuro
+[ds007353](https://openneuro.org/datasets/ds007353), copy `.env_example` to
+`.env`, and set `MEEG_BIDS_ROOT` to the directory containing
+`dataset_description.json`. `MEEG_DERIVATIVES_ROOT` defaults to
+`<BIDS_ROOT>/derivatives`. Set it explicitly if the directories are separate.
+`MEEG_RESULTS_ROOT` controls the output of the individual analysis scripts.
 
 ## Usage
 
-### Running Analysis Scripts
-All preprocessing and analysis scripts are in the `scripts/` directory. Run them from the project root:
+### Generate the paper figures
+
+Set `MEEG_BIDS_ROOT` in `.env` to the complete HAD-MEEG dataset, including the
+raw recordings and the published `derivatives/preproc`, `derivatives/epochs`,
+and `derivatives/detailed_events` directories. Install `rsvg-convert` with
+`brew install librsvg` on macOS or `sudo apt install librsvg2-bin` on Debian and
+Ubuntu. From the repository root, run
 
 ```bash
-# Using uv
-uv run scripts/step-*.py
+uv run scripts/make_figures.py
+```
 
-# Or using Python directly
-python scripts/step-*.py
+Each artifact is exported as SVG, PDF, and PNG. Figures 1–3 are single-panel
+figures. Figures 4–7 also have lettered panel exports. The combined PDF contains
+one landscape A4 page per figure.
+
+`fig6` shares a participant axis across its three rows. Its individual panels
+include their own participant labels.
+
+```text
+results/figs/
+├── fig1/fig1.{svg,pdf,png}
+├── …
+├── fig6/fig6.{svg,pdf,png}
+├── fig6/fig6-a.{svg,pdf,png}
+├── fig6/fig6-b.{svg,pdf,png}
+├── fig6/fig6-c.{svg,pdf,png}
+├── fig7/…
+└── all_figs.pdf
+```
+
+Use `--bids-root` to select a dataset for one run or `--output-dir` to choose
+the figure directory. When using `--bids-root`, derivatives default to its
+`derivatives/` subdirectory. Pass `--derivatives-root` to override that path.
+
+Use `--figures` to build a subset. For example, the following command requires
+only the repository assets and works without a dataset or `.env`:
+
+```bash
+uv run scripts/make_figures.py --figures fig1 fig2 fig3 fig5 fig7
+```
+
+Figure 4 needs raw and preprocessed MEG and EEG for `sub-01/run-01` and
+`sub-02/run-02`. Figure 6 needs detailed event tables, raw MEG runs for head
+movement, at least one raw EEG file per recorded EEG participant for the
+modality labels, and the complete paper cohort's 250 Hz epochs. The command
+lists missing input files before rendering the selected figures. A build of
+all seven figures refreshes `all_figs.pdf`. Figure 7 uses the archived 200 Hz
+RSA values and artwork in `resources/paper_figures/`.
+
+### Running Analysis Scripts
+Run individual scripts from the repository root:
+
+```bash
+uv run scripts/step-1_preprocessing.py
+uv run scripts/step-2a_epoching.py
+```
+
+`step-1` preprocesses the selected raw recordings and opens the manual ICA
+review if matching labels are unavailable. `step-2a` discovers runs from the
+BIDS recordings, accepts both the published and generated preproc layouts,
+and requires `detailed_events/sub-XX_events.tsv` for each participant. Obtain
+those tables from the released derivatives. The raw BIDS event sidecars
+contain timing and trigger codes, while the detailed tables provide the
+stimulus labels and behavioral responses. Use a working derivatives directory
+when regenerating epochs, since `step-2a` replaces same-named files.
+
+With only the shared epochs, calculate split-half scores directly:
+
+```bash
+uv run scripts/step-4d_evoked-response.py --epochs-dir /path/to/epochs \
+  --output-dir results/evoked-response --scores-only
 ```
 
 ### Working with Epochs

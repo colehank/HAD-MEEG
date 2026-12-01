@@ -4,127 +4,79 @@ from __future__ import annotations
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-import seaborn as sns
 from matplotlib import font_manager as fm
 
 from src import DataConfig, PlotConfig
+from src.viz.participant_quality import (
+    add_modality_legend,
+    make_panel_axes,
+    plot_participant_violins,
+    save_quality_panel,
+    set_quality_ylabel,
+    set_subject_ticks,
+    single_modality_labels,
+)
 
 
 # === Paths & constants ===
-config = DataConfig()
 cfg_plot = PlotConfig()
-DERI_EV_DIR = Path(config.derivatives_root) / "detailed_events"
-
-SAVE_DIR = config.results_root / "basic-accuracy"
-SAVE_DIR.mkdir(parents=True, exist_ok=True)
 
 FONT_SIZE: int = 20
 FONT_PATH = cfg_plot.font_path
 
-COLORMAP = "Spectral"
-cmap = plt.get_cmap(COLORMAP, 10)
-colors = [cmap(i / (10 - 1)) for i in range(10)]
-COLOR_MEG = colors[2]
-COLOR_EEG = colors[-3]
+COLOR_MEG = cfg_plot.colors["meg"]
+COLOR_EEG = cfg_plot.colors["eeg"]
 fm.fontManager.addfont(FONT_PATH)
 plt.rcParams["font.family"] = fm.FontProperties(fname=FONT_PATH).get_name()
 # %%
 
 
 def get_files(root_dir: Path) -> dict[str, Path]:
-    """
-    Build a mapping from subject IDs to CSV file paths in the given directory.
-
-    Parameters
-    ----------
-    root_dir : Path
-        Directory containing the CSV files.
-
-    Returns
-    -------
-    dict[str, Path]
-        Mapping from subject ID to corresponding CSV path.
-    """
-    files: dict[str, Path] = {}
-
-    for path in sorted(root_dir.glob("*.csv")):
-        # Assumes filenames like "sub-01_*.csv" → subject_id "01"
-        subject_id = path.name.split("_")[0][-2:]
-        files[subject_id] = path
-
+    """Prefer the released event TSV when a legacy CSV exists for the same subject."""
+    files = {}
+    for pattern in ("sub-*.csv", "sub-*_events.tsv"):
+        for path in sorted(root_dir.glob(pattern)):
+            subject = path.stem.split("_")[0].removeprefix("sub-")
+            files[subject] = path
     return files
 
 
 def extract_sub_accuracy(file_path: Path) -> list[dict[str, object]]:
-    """
-    Extract accuracy per session and run for a single subject.
-
-    Parameters
-    ----------
-    file_path : Path
-        Path to the subject's CSV file.
-
-    Returns
-    -------
-    list[dict[str, object]]
-        Records with keys: 'sub', 'session', 'run', 'accuracy'.
-    """
-    event_data = pd.read_csv(file_path)
-    subject_accuracy: list[dict[str, object]] = []
-
-    for sess in event_data["session"].unique():
-        sess_data = event_data[event_data["session"] == sess]
-
-        for run in sess_data["run"].unique():
-            run_data = sess_data[sess_data["run"] == run]
-            correct_responses = run_data[run_data["resp_is_right"]]
-
-            if len(run_data) > 0:
-                accuracy = len(correct_responses) / len(run_data)
-            else:
-                accuracy = np.nan
-
-            subject_accuracy.append(
-                {
-                    "sub": file_path.stem.split("_")[0][-2:],
-                    "session": sess,
-                    "run": run,
-                    "accuracy": accuracy,
-                },
-            )
-
-    return subject_accuracy
+    """Compute each run's proportion correct across stimulus trials."""
+    events = pd.read_csv(file_path, sep="\t" if file_path.suffix == ".tsv" else ",")
+    if "event_name" in events:
+        events = events.loc[events["event_name"] == "video_on"].copy()
+    # CSV and TSV exports encode the same response flags as booleans or as 0/1.
+    flags = events["resp_is_right"].astype("string").str.strip().str.lower()
+    responses = flags.map({"true": 1, "false": 0, "1": 1, "0": 0, "1.0": 1, "0.0": 0})
+    if responses.isna().any():
+        raise ValueError(
+            f"Missing or invalid resp_is_right on a stimulus trial in {file_path}"
+        )
+    events["accuracy"] = responses
+    accuracy = events.groupby(["session", "run"], as_index=False)["accuracy"].mean()
+    accuracy["sub"] = file_path.stem.split("_")[0].removeprefix("sub-")
+    return accuracy[["sub", "session", "run", "accuracy"]].to_dict("records")
 
 
 def extract_accuracy(files_dict: dict[str, Path]) -> pd.DataFrame:
-    """
-    Extract accuracy for all subjects in the given mapping.
-
-    Parameters
-    ----------
-    files_dict : dict[str, Path]
-        Mapping from subject ID to CSV file path.
-
-    Returns
-    -------
-    pd.DataFrame
-        DataFrame with columns: 'sub', 'session', 'run', 'accuracy'.
-    """
-    all_acc: list[pd.DataFrame] = []
-
-    for file_path in files_dict.values():
-        acc = pd.DataFrame(extract_sub_accuracy(file_path))
-        all_acc.append(acc)
-
-    return pd.concat(all_acc, ignore_index=True)
+    if not files_dict:
+        raise FileNotFoundError("No detailed event TSVs or CSVs found")
+    return pd.DataFrame(
+        record for path in files_dict.values() for record in extract_sub_accuracy(path)
+    )
 
 
 def plot_accuracy_violin_box(
     df: pd.DataFrame,
     color_meg: str | tuple = COLOR_MEG,
     color_eeg: str | tuple = COLOR_EEG,
+    *,
+    modality_labels=None,
+    panel=None,
+    sharex=None,
+    show_xlabel=True,
 ) -> plt.Figure:
     """
     Plot subject recognition accuracy (MEG/EEG) as split violin + boxplot.
@@ -133,130 +85,61 @@ def plot_accuracy_violin_box(
     ----------
     df : pd.DataFrame
         DataFrame with columns: 'sub', 'modality', 'acc'.
-    font_size : int
-        Base font size for labels and ticks.
     color_meg : color-like
         Color for MEG violins.
     color_eeg : color-like
         Color for EEG violins.
+    modality_labels : dict of int to str, optional
+        M or E for participants with only MEG or EEG recordings.
 
     Returns
     -------
     matplotlib.figure.Figure
         The generated figure.
     """
-    fig, ax = plt.subplots(figsize=(12, 3), dpi=300)
+    fig, _, ax = make_panel_axes(panel=panel, sharex=sharex)
 
-    sns.violinplot(
-        data=df,
+    plot_participant_violins(
+        ax,
+        df,
         x="sub",
         y="acc",
-        hue="modality",
-        inner=None,
-        ax=ax,
-        native_scale=True,
-        linewidth=0,
-        density_norm="width",
-        split=True,
         palette={"MEG": color_meg, "EEG": color_eeg},
-        cut=0,
     )
 
-    sns.boxplot(
-        data=df,
-        x="sub",
-        y="acc",
-        showcaps=True,
-        boxprops={
-            "facecolor": "dimgray",
-            "edgecolor": "dimgray",
-            "alpha": 0.6,
-            "linewidth": 0.8,
-        },
-        showfliers=False,
-        whiskerprops={"linewidth": 1.0, "color": "dimgray"},
-        medianprops={"color": "lightgoldenrodyellow", "linewidth": 2.2},
-        width=0.15,
-        ax=ax,
-        native_scale=True,
-    )
-
-    # ax.set_xlabel("Subject", fontsize=font_size)
-    # ax.set_ylabel("Recognition Accuracy", fontsize=font_size)
-    # ax.tick_params(axis="both", labelsize=font_size - 2)
-
-    # # Clean up spines
-    # ax.spines["right"].set_visible(False)
-    # ax.spines["top"].set_visible(False)
-
-    # # Y axis limits and ticks
     ax.set_ylim(0.55, 1.0)
     ax.set_yticks([0.6, 0.8, 1.0])
     ax.spines["right"].set_visible(False)
     ax.spines["top"].set_visible(False)
-    ax.set_xlabel("Subject", fontsize=FONT_SIZE)
-    ax.set_ylabel("Accuracy", fontsize=FONT_SIZE)
-    ax.set_xticks(np.arange(1, 32))
+    set_quality_ylabel(ax, "Accuracy")
     ax.tick_params(axis="x", labelsize=FONT_SIZE - 2)
     ax.tick_params(axis="y", labelsize=FONT_SIZE - 2)
-    ax.set_xlim(0, 32)
-    plt.tight_layout()
 
-    # Legend
-    ax.legend(
-        ncols=2,
-        loc="lower right",
-        frameon=False,
-        fontsize=FONT_SIZE - 6,
-        bbox_to_anchor=(1.01, -0.07),
-        handlelength=1.6,
-        columnspacing=0.4,
-        handletextpad=0.3,
-    )
+    add_modality_legend(ax)
 
-    plt.tight_layout()
-    plt.show()
+    if modality_labels is None:
+        meg = set(df.loc[df["modality"] == "MEG", "sub"])
+        eeg = set(df.loc[df["modality"] == "EEG", "sub"])
+        modality_labels = single_modality_labels(meg, eeg)
+    set_subject_ticks(ax, modality_labels=modality_labels, show_xlabel=show_xlabel)
     return fig
 
 
-# %%s
-if __name__ == "__main__":
-    all_events = get_files(DERI_EV_DIR)
-    acc = extract_accuracy(all_events)
-
-    # Normalize column names
-    acc.columns = [c.strip().lower() for c in acc.columns]
-    sub_col = "sub" if "sub" in acc.columns else "subject"
-    acc_col = "accuracy" if "accuracy" in acc.columns else "acc"
-    mod_col = "session" if "session" in acc.columns else "modality"
-
-    df = acc[[sub_col, mod_col, acc_col]].copy()
-    df = df.rename(
-        columns={sub_col: "sub", mod_col: "modality", acc_col: "acc"},
-    )
-
-    df["modality"] = df["modality"].astype(str).str.upper().str.strip()
+# %%
+def render_panel(config, *, table_path=None, **layout):
+    """Render Figure 6a from the configured detailed events."""
+    files = get_files(config.derivatives_root / "detailed_events")
+    acc = extract_accuracy({sub: files[sub] for sub in config.subjects if sub in files})
+    df = acc.rename(columns={"session": "modality", "accuracy": "acc"})
+    df["modality"] = df["modality"].str.strip().str.upper()
     df["sub"] = df["sub"].astype(int)
-    df = df[df["modality"].isin(["EEG", "MEG"])]
-    df["acc"] = pd.to_numeric(df["acc"], errors="coerce")
-    df.to_csv(SAVE_DIR / "accuracy.csv", index=False)
-    # %%
-    fig = plot_accuracy_violin_box(df)
-    df.to_csv(SAVE_DIR / "accuracy.csv", index=False)
+    df = df.loc[df["modality"].isin(["EEG", "MEG"]), ["sub", "modality", "acc", "run"]]
+    if table_path is not None:
+        df.to_csv(table_path, index=False)
 
-    fig.savefig(
-        SAVE_DIR / "accuracy.svg",
-        dpi=300,
-        bbox_inches="tight",
-        transparent=True,
-    )
-    fig.savefig(
-        SAVE_DIR / "accuracy.png",
-        dpi=300,
-        bbox_inches="tight",
-        transparent=True,
-    )
-    # %%
+    recordings = config.source_bids_list
+    meg = {int(bp.subject) for bp in recordings if bp.datatype == "meg"}
+    eeg = {int(bp.subject) for bp in recordings if bp.datatype == "eeg"}
     for modality in ["MEG", "EEG"]:
         mod_data = df[df["modality"] == modality]
         mean_acc = mod_data["acc"].mean()
@@ -267,4 +150,16 @@ if __name__ == "__main__":
     mean_acc = all_acc.mean()
     std_acc = all_acc.std()
     print(f"Overall accuracy: {mean_acc * 100:.2f}% ± {std_acc * 100:.2f}%")
-# %%
+
+    return plot_accuracy_violin_box(
+        df, modality_labels=single_modality_labels(meg, eeg), **layout
+    )
+
+
+if __name__ == "__main__":
+    config = DataConfig()
+    out = config.results_root / "basic-accuracy"
+    out.mkdir(parents=True, exist_ok=True)
+    fig = render_panel(config, table_path=out / "accuracy.csv")
+    save_quality_panel(fig, out / "accuracy")
+    plt.close(fig)

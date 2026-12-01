@@ -47,9 +47,13 @@ def load_manual_ica_labels(
 
 
 if __name__ == "__main__":
+    if not ALL_BIDS:
+        raise SystemExit("No MEG or EEG recordings found under MEEG_BIDS_ROOT.")
+
     # Initialize data config and preprocessing pipeline
     batch_pipe = PrepPipe(
         bids_list=ALL_BIDS,
+        deri_root=cfg_data.derivatives_root,
         use_cuda=USE_CUDA,
         n_jobs=N_JOBS,
         random_state=RANDOM_STATE,
@@ -73,6 +77,7 @@ if __name__ == "__main__":
         run_ica_app(
             process_file=TEMP_ANNOTS_FILE,
             bids_list=ALL_BIDS,
+            derivatives_root=cfg_data.derivatives_root,
         )
         # Reload labels after manual inspection
         manual_checked, manual_ica_labels = load_manual_ica_labels(

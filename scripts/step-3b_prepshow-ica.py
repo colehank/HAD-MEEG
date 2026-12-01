@@ -7,16 +7,17 @@ import seaborn as sns
 from matplotlib.gridspec import GridSpec
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
+from matplotlib.patches import Circle
 from src import DataConfig, PlotConfig
+from src.viz.paper_figures import ICA_EXAMPLE, example_recordings
 from src.viz.utils import get_2d_pos
 
 cfg_data = DataConfig()
 cfg_plot = PlotConfig()
-SUB = "02"
-SES = "action"
-RUN = "02"
 T_MIN = 50
 T_MAX = 65
+TOPOMAP_AXES_PT = 72
+TOPOMAP_TRACE_GAP_PT = 8
 
 ROOT = cfg_data.bids_root
 SAVE_DIR = cfg_data.results_root / "prepshow-ica"
@@ -104,14 +105,10 @@ def make_main_plot(
     Epicks_ch,
 ):
     plt.close("all")
-    gx, gy, fx, fy = 6, 12, 12, 3
+    gx, gy, fx, fy = 6, 12, 12, 3.5
     gs = GridSpec(gx, gy, wspace=1, hspace=2)
     fig = plt.figure(figsize=(fx, fy), dpi=600)
 
-    # ICA components
-    ax1 = fig.add_subplot(gs[0:2, 0:2])
-    ax2 = fig.add_subplot(gs[2:4, 0:2])
-    ax3 = fig.add_subplot(gs[4:6, 0:2])
     # ICA sources
     ax4 = fig.add_subplot(gs[0:2, 2:5])
     ax5 = fig.add_subplot(gs[2:4, 2:5])
@@ -120,26 +117,49 @@ def make_main_plot(
     ax7 = fig.add_subplot(gs[0:3, 5:])
     ax8 = fig.add_subplot(gs[3:6, 5:])
 
-    # ICA components
-    for ax, (name, comp) in zip([ax1, ax2, ax3], arti_data.items()):
-        mne.viz.plot_topomap(
+    # Use a physical diameter so the topomaps are sized independently of
+    # the GridSpec gaps and remain centered on the corresponding traces.
+    figure_width_pt = 72 * fx
+    width = TOPOMAP_AXES_PT / figure_width_pt
+    height = TOPOMAP_AXES_PT / (72 * fy)
+    column = gs[0:2, 0:2].get_position(fig)
+    center_x = (column.x0 + column.x1) / 2
+    trace_left = center_x + width / 2 + TOPOMAP_TRACE_GAP_PT / figure_width_pt
+    sensor_positions = get_2d_pos(raw4plot)
+    head_radius = 0.18
+    for source, (name, comp) in zip((ax4, ax5, ax6), arti_data.items()):
+        trace = source.get_position()
+        source.set_position([trace_left, trace.y0, trace.x1 - trace_left, trace.height])
+        center_y = (trace.y0 + trace.y1) / 2
+        ax = fig.add_axes([center_x - width / 2, center_y - height / 2, width, height])
+        surface, _ = mne.viz.plot_topomap(
             component_(ica, comp),
-            get_2d_pos(raw4plot),
+            sensor_positions,
             cmap="RdBu_r",
             axes=ax,
             sensors=False,
-            sphere=0.18,
+            sphere=(0, 0, 0, head_radius),
+            extrapolate="head",
+            outlines="head",
             res=300,
             contours=0,
             show=False,
         )
+        # MNE can expand its default mask to include sensors outside the head circle.
+        surface.set_clip_path(Circle((0, 0), head_radius, transform=ax.transData))
+        for outline in ax.lines:
+            outline.set(color="black", linewidth=0.55)
 
-        ax.set_title(name, va="center", ha="right", rotation=90, x=0.2, y=0.3)
-        ax.set_adjustable("datalim")
-        # pos = ax.get_position()
-        # new_pos = [0.16, pos.y0-0.05, pos.width, pos.height]
-        # ax.set_position(new_pos)
-        # ax.text(1.05, 0.5, name, va='center', ha='left', transform=ax.transAxes, rotation=90, fontsize=fontsize)
+        ax.text(
+            -0.18,
+            0.5,
+            name,
+            transform=ax.transAxes,
+            va="center",
+            ha="center",
+            rotation=90,
+            fontsize=fontsize,
+        )
 
     # ICA sources
     for artifact, ax in zip(arti_data.keys(), [ax4, ax5, ax6]):
@@ -224,11 +244,12 @@ if __name__ == "__main__":
     palette = sns.color_palette(palette="tab20", n_colors=20, desat=1)
     colors = [palette[2], palette[6], palette[4]]
     # %% initialize data
-    rawMEG = read_raw_bids(cfg_data.source[SUB]["meg"][int(RUN) - 1])
-    rawEEG = read_raw_bids(cfg_data.source[SUB]["eeg"][int(RUN) - 1])
+    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data, ICA_EXAMPLE)
+    rawMEG = read_raw_bids(meg)
+    rawEEG = read_raw_bids(eeg)
 
-    cleanMEG = mne.io.read_raw(cfg_data.preprocessed[SUB]["meg"][int(RUN) - 1])
-    cleanEEG = mne.io.read_raw(cfg_data.preprocessed[SUB]["eeg"][int(RUN) - 1])
+    cleanMEG = mne.io.read_raw(preproc_meg)
+    cleanEEG = mne.io.read_raw(preproc_eeg)
     # %% align MEG/EEG's sampling frequency, band pass for comparison and compute PSD
     paras = {
         "lfreq": cleanMEG.info["lowpass"],
@@ -283,6 +304,9 @@ if __name__ == "__main__":
         Epicks_ch=Epicks_ch,
     )
 
-    fig.savefig(f"{SAVE_DIR}/ica.svg", dpi=300, bbox_inches="tight", transparent=True)
+    with plt.rc_context({"svg.fonttype": "none"}):
+        fig.savefig(
+            f"{SAVE_DIR}/ica.svg", dpi=300, bbox_inches="tight", transparent=True
+        )
     fig.savefig(f"{SAVE_DIR}/ica.png", dpi=300, bbox_inches="tight", transparent=True)
 # %%

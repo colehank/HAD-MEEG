@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     xmlns:figurefirst="http://flyranch.github.io/figurefirst/"
+     width="297mm" height="235.6149767mm" viewBox="0 0 860 682.24"
+     font-family="Helvetica" fill="#161616">
+  <g id="panel-guides" inkscape:groupmode="layer" inkscape:label="Panel positions">
+    <!-- Keep the rows as one vector plot to preserve their shared participant axis. -->
+    <rect id="quality-guide" inkscape:label="Quality panels (shared x-axis)" x="17" y="2" width="842" height="678.24"
+          fill="#e0eecf" fill-opacity="0.25" stroke="#6b933c" stroke-dasharray="4 3">
+      <figurefirst:axis figurefirst:name="quality"/>
+    </rect>
+  </g>
+  <g id="panel-letters" inkscape:groupmode="layer" inkscape:label="Panel letters" font-weight="bold">
+    <text x="7" y="18" font-size="17">a</text>
+    <text x="7" y="244" font-size="17">b</text>
+    <text x="7" y="470" font-size="17">c</text>
+  </g>
+</svg>

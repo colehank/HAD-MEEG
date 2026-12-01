@@ -154,8 +154,10 @@ class DataConfig(BaseSettings):
         rows: list[dict[str, Any]] = []
         for sub, ses_dic in self.source.items():
             for ses, bp_list in ses_dic.items():
-                preped_runs = self.preprocessed[sub][ses]
-                for bp, prep in zip(bp_list, preped_runs):
+                for bp in bp_list:
+                    prep = self.preprocessed_path(bp)
+                    if not prep.is_file():
+                        continue
                     rows.append(
                         {
                             "subject": sub,
@@ -197,21 +199,34 @@ class DataConfig(BaseSettings):
     @cached_property
     def preprocessed(self) -> dict:
         to_return = {}
-        preproc_dir = self.derivatives_root / "preproc"
         source = self.source
         for sub in source:
             to_return[sub] = {}
             for ses in source[sub]:
-                to_return[sub][ses] = []
-                for bids in source[sub][ses]:
-                    fp = (
-                        preproc_dir
-                        / f"sub-{bids.subject}"
-                        / f"{bids.basename}_preproc_{bids.session}.fif"
-                    )
-                    if fp.exists():
-                        to_return[sub][ses].append(fp)
+                paths = (self.preprocessed_path(bids) for bids in source[sub][ses])
+                to_return[sub][ses] = [path for path in paths if path.is_file()]
         return to_return
+
+    def preprocessed_path(self, bids: BIDSPath) -> Path:
+        """Resolve both the published and pipeline-written layouts for the same run."""
+        folder = self.derivatives_root / "preproc" / f"sub-{bids.subject}"
+        name = f"{bids.basename}_preproc_{bids.datatype}.fif"
+        published = folder / name
+        generated = folder / f"ses-{bids.session}" / bids.datatype / name
+        if published.is_file() or not generated.is_file():
+            return published
+        return generated
+
+    def raw_path(self, *, subject, session, task, run, datatype) -> BIDSPath:
+        return BIDSPath(
+            root=self.bids_root,
+            subject=subject,
+            session=session,
+            task=task,
+            run=run,
+            datatype=datatype,
+            extension=self._get_extension_for_datatype(datatype),
+        )
 
     @cached_property
     def epoched(self) -> dict:
@@ -250,7 +265,6 @@ class DataConfig(BaseSettings):
 
     def _find_source(self) -> dict[str, dict[str | None, list[BIDSPath]]]:
         """Find all BIDSPaths matching the configured subjects, sessions, tasks, runs, and datatypes."""
-        bids_root = self.bids_root
         result: dict[str, dict[str | None, list[BIDSPath]]] = {}
 
         for sub in self.subjects:
@@ -260,15 +274,12 @@ class DataConfig(BaseSettings):
                 for task in self.tasks:
                     for run in self.runs:
                         for datatype in self.datatypes:
-                            ext = self._get_extension_for_datatype(datatype)
-                            bp = BIDSPath(
-                                root=bids_root,
+                            bp = self.raw_path(
                                 subject=sub,
                                 session=ses,
                                 task=task,
                                 run=run,
                                 datatype=datatype,
-                                extension=ext,
                             )
                             if bp.fpath.exists():
                                 result[sub][ses].append(bp)
