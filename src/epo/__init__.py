@@ -15,7 +15,8 @@ from tqdm_joblib import tqdm_joblib
 #     ):
 #         this_info = raw.info
 #         map = mne.forward._map_meg_or_eeg_channels(
-#             ref_info, this_info, mode="accurate", origin=(0.0, 0.0, 0.04)
+#             info_from=this_info, info_to=ref_info,
+#             mode="accurate", origin=(0.0, 0.0, 0.04)
 #         )
 #         ori_data = raw.get_data(picks="meg")
 #         aligned_data = map @ ori_data
@@ -45,8 +46,8 @@ def _align_single(
     ref_info = ref_info.copy()
 
     mapping = mne.forward._map_meg_or_eeg_channels(
-        ref_info,
-        this_info,
+        info_from=this_info,
+        info_to=ref_info,
         mode="accurate",
         origin=origin,
     )
