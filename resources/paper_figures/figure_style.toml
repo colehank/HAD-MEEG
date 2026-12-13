@@ -50,6 +50,10 @@ map_label_mode = "horizontal"
 map_modality_at_top = true
 map_colorbar_width_mm = 2.2
 time_axis_y_mm = 14
+legend_handlelength = 1.0
+legend_handletextpad = 0.3
+legend_columnspacing = 0.6
+legend_axis_gap_mm = 1.0
 cmap = "had_monet_clear"
 cmap_anchors = [
     [0.00, "#52529A"],

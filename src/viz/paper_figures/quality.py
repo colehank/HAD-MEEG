@@ -250,6 +250,22 @@ def _plot_snr_topomap(ax, data, ref, cmap, limits, style):
     return image, contour
 
 
+def _modality_legend(ax, style, *, loc, bbox_to_anchor):
+    return ax.legend(
+        ncols=2,
+        loc=loc,
+        bbox_to_anchor=bbox_to_anchor,
+        frameon=False,
+        fontsize=style["typography"]["legend"],
+        title=None,
+        borderaxespad=0,
+        borderpad=0,
+        handlelength=style["legend_handlelength"],
+        handletextpad=style["legend_handletextpad"],
+        columnspacing=style["legend_columnspacing"],
+    )
+
+
 def _plot_snr_violin(fig, scores, style, *, extra_height_mm=0):
     TARGETS = _targets(style)
     WIDTH = style["width_mm"]
@@ -286,18 +302,11 @@ def _plot_snr_violin(fig, scores, style, *, extra_height_mm=0):
     for text in ax.texts:
         if text.get_text() in {"M", "E"}:
             text.set_fontsize(SIZES["superscript"])
-    ax.legend(
-        ncols=2,
+    _modality_legend(
+        ax,
+        style,
         loc="upper right",
         bbox_to_anchor=(1, 0.99),
-        frameon=False,
-        fontsize=SIZES["legend"],
-        title=None,
-        borderaxespad=0,
-        borderpad=0,
-        handlelength=1.4,
-        handletextpad=0.4,
-        columnspacing=0.9,
     )
     return ax
 
@@ -317,16 +326,11 @@ def _plot_snr_insets(panel, scores, map_data, coords, style):
     # The original SNR scale and its physical height are retained. The inset
     # space carries no SNR ticks and cannot be mistaken for additional values.
     ax.spines["left"].set_bounds(0, original_upper)
-    ax.legend(
-        ncols=2,
+    _modality_legend(
+        ax,
+        style,
         loc="upper right" if right_column else "upper left",
         bbox_to_anchor=(0.99, 0.99) if right_column else (0.015, 0.94),
-        frameon=False,
-        fontsize=style["typography"]["legend"],
-        borderaxespad=0,
-        handlelength=1.4,
-        handletextpad=0.4,
-        columnspacing=0.9,
     )
     head = style.get("inset_head_size_mm", 28)
     right = style["plot_right_mm"]
@@ -786,15 +790,11 @@ def render_quality(_config, generated, *, style, source_dir=None):
                     style["plot_height_mm"] / row,
                 ]
             )
-        a.axes[0].legend(
-            ncols=2,
+        _modality_legend(
+            a.axes[0],
+            style,
             loc="lower right",
-            bbox_to_anchor=(1, 0.02),
-            frameon=False,
-            fontsize=sizes["legend"],
-            handlelength=1.4,
-            handletextpad=0.4,
-            columnspacing=0.9,
+            bbox_to_anchor=(1, style["legend_axis_gap_mm"] / style["plot_height_mm"]),
         )
         if inset_layout:
             snr_ax, limits, layout_checks = _plot_snr_insets(
@@ -822,6 +822,22 @@ def render_quality(_config, generated, *, style, source_dir=None):
         )
         layout_checks["participant_x_alignment_max_error_mm"] = float(
             np.ptp(participant_x, axis=0).max() * 25.4 / figure.dpi
+        )
+        legend_boxes = [
+            axis.get_legend().get_window_extent(figure.canvas.get_renderer())
+            for axis in (participant_axes[0], participant_axes[2])
+        ]
+        legend_widths = [box.width * 25.4 / figure.dpi for box in legend_boxes]
+        np.testing.assert_allclose(legend_widths, [legend_widths[0]] * 2, atol=0.02)
+        legend_axis_gap = (
+            (legend_boxes[0].y0 - participant_axes[0].bbox.y0) * 25.4 / figure.dpi
+        )
+        np.testing.assert_allclose(
+            legend_axis_gap, style["legend_axis_gap_mm"], atol=0.02
+        )
+        layout_checks.update(
+            modality_legend_width_mm=legend_widths,
+            accuracy_legend_axis_gap_mm=float(legend_axis_gap),
         )
         # Text roles also cover labels that are outside a matplotlib Axis object.
         path = generated / FIGURE6_SOURCE
