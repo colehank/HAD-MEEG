@@ -4,6 +4,8 @@ import numpy as np
 from matplotlib.collections import PolyCollection
 from matplotlib.patches import Rectangle
 
+from ..participant_quality import POINT_STYLE
+
 
 def mark_violin_minima(ax, scores):
     groups = scores.groupby(["subject", "modality"])["pearson_r"]
@@ -40,11 +42,13 @@ def mark_violin_minima(ax, scores):
         ax.scatter(
             subject + side * 0.13,
             observations.min(),
-            s=11,
-            facecolors="none",
-            edgecolors=body.get_facecolor()[0],
-            linewidths=0.85,
-            zorder=3,
+            **(
+                POINT_STYLE
+                | {
+                    "color": body.get_facecolor()[0],
+                    "edgecolor": body.get_facecolor()[0],
+                }
+            ),
         )
     if plotted != groups.groups.keys():
         raise ValueError("Expected one half violin for every participant and modality.")

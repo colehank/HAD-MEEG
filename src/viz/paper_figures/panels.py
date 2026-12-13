@@ -29,6 +29,15 @@ def compose(style, name, generated, *, standalone_panels=False):
     fig.remove(guides)
     _, _, drawing_w, drawing_h = map(float, fig.get("viewBox").split())
     width = style["width_mm"]
+    if name == "fig6":
+        source_height = (
+            3 * style["row_height_mm"] + style.get("inset_extra_height_mm", 28)
+            if style.get("snr_layout") in {"overall-inset", "overall-right"}
+            else 4 * style["row_height_mm"] + style["layout"]["panel_gap_mm"]
+        )
+        boxes["quality"] = (0, 0, drawing_w, source_height * drawing_w / width)
+        drawing_h = (source_height + 2 * style["layout"]["edge_mm"]) * drawing_w / width
+        fig.set("viewBox", f"0 0 {drawing_w:.8g} {drawing_h:.8g}")
     fig.set("width", f"{width}mm")
     fig.set("height", f"{width * drawing_h / drawing_w:.8g}mm")
     fig.set("font-family", style["font"])

@@ -10,6 +10,10 @@ TREE = {
     "x_left": 10,
     "x_right": 314,
     "line_height": 11.1,
+    # Fill the shorter overview/derivatives column without stretching its text.
+    "left_line_height": 12.7,
+    "line_width": 0.85,
+    "line_color": "#161616",
     "depth_step": 11,
     "font_size": 8.2,
     "directory_color": "#23638f",
@@ -98,9 +102,10 @@ def examples():
     return root, raw, derivatives
 
 
-def draw_tree(parent, x, y, root, children):
+def draw_tree(parent, x, y, root, children, *, line_height=None):
     cfg = TREE
-    dx, dy = cfg["depth_step"], cfg["line_height"]
+    dx = cfg["depth_step"]
+    dy = cfg["line_height"] if line_height is None else line_height
     font = cfg["font_size"]
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 
@@ -118,14 +123,17 @@ def draw_tree(parent, x, y, root, children):
             for column in parents:
                 bx = x + column * dx + 2
                 path(
-                    parent, f"M{bx},{py - dy + 2.2} v{dy}", width=0.65, stroke="#5e6470"
+                    parent,
+                    f"M{bx},{py - dy + 2.2} v{dy}",
+                    width=cfg["line_width"],
+                    stroke=cfg["line_color"],
                 )
             path(
                 parent,
                 f"M{px},{py - dy + 2.2} V{py - 2.4} h{dx - 3}"
                 + ("" if final else f" m{3 - dx},0 v4.6"),
-                width=0.65,
-                stroke="#5e6470",
+                width=cfg["line_width"],
+                stroke=cfg["line_color"],
             )
             text(
                 parent,
@@ -155,7 +163,10 @@ def build_bids_tree(style):
     ):
         group = element(fig, "g", id=key)
         panel_letter(group, x, y, letter)
-        last = draw_tree(group, x, y + 17, label, children)
-        if y + 17 + last * TREE["line_height"] > 428:
+        line_height = (
+            TREE["line_height"] if key == "raw-recordings" else TREE["left_line_height"]
+        )
+        last = draw_tree(group, x, y + 17, label, children, line_height=line_height)
+        if y + 17 + last * line_height > 428:
             raise ValueError(f"Figure 5{letter} exceeds the drawing height.")
     return fig

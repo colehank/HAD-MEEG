@@ -25,3 +25,5 @@ uv run scripts/make_figures.py
 ```
 
 The full build writes figures and panels, including TIFF exports, to `results/figs/figN/` and combines the figures in `results/figs/all_figs.pdf`. Use `--figures fig2 fig5` to export selected figures.
+
+Figure 6 uses the compact plotting tables in `resources/paper_figures/quality-data/`, so redrawing it does not require loading M/EEG recordings. Use `--quality-data-dir` to supply recomputed tables in the same format. Figure 6c combines the participant SNR distributions and sensor maps; its layout, colormap, fonts and export settings are controlled by `resources/paper_figures/figure_style.toml`.

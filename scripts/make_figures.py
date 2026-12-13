@@ -28,6 +28,11 @@ def main():
     parser.add_argument(
         "--output-dir", type=Path, default=PROJECT_ROOT / "results" / "figs"
     )
+    parser.add_argument(
+        "--quality-data-dir",
+        type=Path,
+        help="Override the compact Figure 6 plotting tables; defaults to the bundled paper inputs.",
+    )
     args = parser.parse_args()
     if shutil.which("rsvg-convert") is None:
         parser.error("Install librsvg and ensure rsvg-convert is on PATH.")
@@ -41,6 +46,7 @@ def main():
             bids_root=bids_root,
             derivatives_root=derivatives_root,
             figures=args.figures,
+            quality_data_dir=args.quality_data_dir,
         )
     except ValidationError as error:
         details = "\n".join(

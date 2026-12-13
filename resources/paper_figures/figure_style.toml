@@ -33,3 +33,30 @@ workflow_tool_right_mm = 6
 workflow_tool_bottom_mm = 1.5
 workflow_legend_label_mm = 3
 workflow_legend_gap_mm = 15
+
+# Figure 6c contains two complete quality rows under one panel letter.
+[fig6]
+row_height_mm = 79.756
+plot_left_mm = 24.018787270030757
+plot_right_mm = 289.4560766168938
+plot_bottom_mm = 16.189886863806045
+plot_height_mm = 47.62664343464965
+head_size_mm = 28
+head_top_mm = 75.5
+head_row_stride_mm = 32
+map_left_padding_mm = 0
+map_modality_padding_mm = 8
+map_label_mode = "horizontal"
+map_modality_at_top = true
+map_colorbar_width_mm = 2.2
+time_axis_y_mm = 14
+cmap = "had_monet_clear"
+cmap_anchors = [
+    [0.00, "#52529A"],
+    [0.18, "#7196CF"],
+    [0.38, "#5DBDB4"],
+    [0.58, "#A3C97B"],
+    [0.78, "#F1D281"],
+    [1.00, "#DE7E6B"],
+]
+windows_ms = [[100, 200], [200, 300], [900, 1000], [1000, 1100], [1800, 1900], [1900, 2000]]

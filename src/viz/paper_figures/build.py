@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import tomllib
-from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,7 +23,7 @@ from .typography import normalize_typography
 from .workflow import build_workflow
 
 FIGURES = tuple(f"fig{number}" for number in range(1, 8))
-DATA_FIGURES = {"fig4", "fig6"}
+DATA_FIGURES = {"fig4"}
 COMBINED_PDF = "all_figs.pdf"
 # Panel order follows the a/b/c labels, independent of the assembled layout.
 PANELS = {
@@ -46,56 +45,25 @@ def check_inputs(config, figures):
                 if not preprocessed.is_file():
                     missing.append(f"Figure 4 preprocessed: {preprocessed}")
 
-    if "fig6" in figures:
-        expected = import_module("scripts.step-4d_evoked-response").EXPECTED_SUBJECTS
-        accuracy = import_module("scripts.step-4b_basic-accuracy")
-        event_dir = config.derivatives_root / "detailed_events"
-        epoch_dir = config.derivatives_root / "epochs"
-        event_files = accuracy.get_files(event_dir)
-        recordings = config.source_bids_list
-        meg_runs = {(bp.subject, bp.run) for bp in recordings if bp.datatype == "meg"}
-        eeg_subjects = {bp.subject for bp in recordings if bp.datatype == "eeg"}
-        for modality, identifiers in expected.items():
-            for identifier in sorted(identifiers):
-                subject = identifier.removeprefix("sub-")
-                if not (epoch_dir / f"{identifier}_epo_{modality}.fif").is_file():
-                    missing.append(
-                        f"Figure 6c epochs: {epoch_dir / f'{identifier}_epo_{modality}.fif'}"
-                    )
-                if modality == "meg":
-                    absent = [
-                        f"{run:02d}"
-                        for run in range(1, 9)
-                        if (subject, f"{run:02d}") not in meg_runs
-                    ]
-                    if absent:
-                        missing.append(
-                            f"Figure 6b raw MEG: {identifier}, runs {', '.join(absent)}"
-                        )
-                elif subject not in eeg_subjects:
-                    missing.append(f"Figure 6a/b EEG recording index: {identifier}")
-        for identifier in sorted(set.union(*expected.values())):
-            if identifier.removeprefix("sub-") not in event_files:
-                missing.append(
-                    f"Figure 6a events: {event_dir / f'{identifier}_events.tsv'}"
-                )
-
     if missing:
         raise FileNotFoundError("Missing figure inputs:\n  " + "\n  ".join(missing))
 
 
-def refresh_panels(config, generated, figures):
-    env = os.environ | {
-        "MEEG_BIDS_ROOT": str(config.bids_root.resolve()),
-        "MEEG_DERIVATIVES_ROOT": str(config.derivatives_root.resolve()),
-        "MEEG_RESULTS_ROOT": str(generated),
-        "MPLBACKEND": "Agg",
-        "OPENBLAS_NUM_THREADS": "1",
-        "PYTHONDONTWRITEBYTECODE": "1",
-    }
+def refresh_panels(config, generated, figures, styles, *, quality_data_dir=None):
+    env = os.environ | (
+        {
+            "MEEG_BIDS_ROOT": str(config.bids_root.resolve()),
+            "MEEG_DERIVATIVES_ROOT": str(config.derivatives_root.resolve()),
+            "MEEG_RESULTS_ROOT": str(generated),
+            "MPLBACKEND": "Agg",
+            "OPENBLAS_NUM_THREADS": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        if config is not None
+        else {}
+    )
     scripts = {
         "fig4": (("step-3a_prepshow-fline.py",), ("step-3b_prepshow-ica.py",)),
-        "fig6": (("step-4d_evoked-response.py", "--scores-only"),),
     }
     for figure in figures:
         for script, *arguments in scripts.get(figure, ()):
@@ -112,7 +80,9 @@ def refresh_panels(config, generated, figures):
         matplotlib.use("Agg")
         from .quality import render_quality
 
-        render_quality(config, generated)
+        style = styles["default"] | styles.get("fig6", {})
+        style["layout"], style["typography"] = styles["layout"], styles["typography"]
+        render_quality(config, generated, style=style, source_dir=quality_data_dir)
 
 
 def build_svg(name, style, generated, *, standalone_panels=False):
@@ -184,10 +154,11 @@ def combine_pdfs(directory):
         for name in FIGURES:
             with pymupdf.open(directory / name / f"{name}.pdf") as source:
                 box = source[0].rect
-                if box.width > width + 0.01 or box.height > height + 0.01:
-                    raise ValueError(f"{name} exceeds landscape A4.")
-                x, y = (width - box.width) / 2, (height - box.height) / 2
-                page = merged.new_page(width=width, height=height)
+                if box.width > width + 0.01:
+                    raise ValueError(f"{name} exceeds the 297-mm figure width.")
+                page_height = max(height, box.height)
+                x, y = (width - box.width) / 2, (page_height - box.height) / 2
+                page = merged.new_page(width=width, height=page_height)
                 page.show_pdf_page(
                     pymupdf.Rect(x, y, x + box.width, y + box.height), source, 0
                 )
@@ -196,7 +167,14 @@ def combine_pdfs(directory):
         merged.save(directory / COMBINED_PDF, garbage=4, deflate=True)
 
 
-def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGURES):
+def make_figures(
+    output,
+    *,
+    bids_root=None,
+    derivatives_root=None,
+    figures=FIGURES,
+    quality_data_dir=None,
+):
     """Build selected figures in a staging directory before updating the results."""
     requested = set(figures)
     if not requested or requested - set(FIGURES):
@@ -211,6 +189,7 @@ def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGUR
     ) as temporary:
         work = Path(temporary)
         generated, exports = work / "analysis", work / "export"
+        config = None
         if requested & DATA_FIGURES:
             dataset = {}
             if bids_root is not None:
@@ -221,7 +200,10 @@ def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGUR
                 dataset["derivatives_root"] = derivatives_root
             config = DataConfig(results_root=generated, **dataset)
             check_inputs(config, figures)
-            refresh_panels(config, generated, figures)
+        if requested & (DATA_FIGURES | {"fig6"}):
+            refresh_panels(
+                config, generated, figures, styles, quality_data_dir=quality_data_dir
+            )
         for name in figures:
             directory = exports / name
             directory.mkdir(parents=True)
@@ -246,6 +228,10 @@ def make_figures(output, *, bids_root=None, derivatives_root=None, figures=FIGUR
                     directory / f"{name}-{letter}",
                     dpi,
                     tiff_dpi=tiff_dpi,
+                )
+            if name == "fig6":
+                (directory / "source-data.json").write_bytes(
+                    (generated / "figure-6-source.json").read_bytes()
                 )
             print(f"Rendered {name}.", flush=True)
         if complete:

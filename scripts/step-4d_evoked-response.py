@@ -34,8 +34,8 @@ EXPECTED_SUBJECTS = {
 CHANNEL_COUNTS = {"meg": 273, "eeg": 60}
 TIMES_MS = np.arange(-100, 2001, 4)
 TOPOMAP_TIMES_MS = (200, 600, 1000, 1500)
-HALF_A_RUNS = (1, 2, 5, 6)
-HALF_B_RUNS = (3, 4, 7, 8)
+HALF_A_RUNS = (1, 3, 5, 7)
+HALF_B_RUNS = (2, 4, 6, 8)
 EEG_MISSING_TRIAL_RUN = {"sub-27": 3, "sub-28": 4}
 CTF_LAYOUT_URL = (
     "https://raw.githubusercontent.com/fieldtrip/fieldtrip/"

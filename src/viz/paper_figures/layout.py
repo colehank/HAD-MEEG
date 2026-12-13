@@ -6,6 +6,7 @@ from math import ceil, floor
 
 from PIL import Image
 
+from .rsa import RDM_TIMES_MS, rdm_axis_path
 from .svg import SVG, element, svg_pdf
 from .typography import (
     ICA_ROW_LABELS,
@@ -203,6 +204,41 @@ def align_ica_y_titles(root, width):
         )
 
 
+def align_quality_y_titles(root, width):
+    """Keep the map-row title on the same vertical baseline as all quality axes."""
+    reference = root.find(".//*[@id='quality-subfigure_1']")
+    titles = root.xpath(
+        ".//*[@id='quality-snr-map-y-title' or starts-with(@id, 'quality-snr-map-y-title-')]"
+    )
+    if reference is None or not titles:
+        return
+    label = next(
+        node
+        for node in reference.iter(TEXT)
+        if node.get("data-text-role") == "axis"
+        and node.get("transform", "").startswith("rotate(-90 ")
+    )
+    source_key = label.getparent().get("id")
+    baseline = vertical_label_baseline(root, source_key)
+    for title in titles:
+        title_key = title.get("id")
+        if len(list(title.iter(TEXT))) > 1:
+            with svg_pdf(select_svg_elements(root, (title_key,))) as pdf:
+                target_baseline = (
+                    max(
+                        char[2][0]
+                        for span in pdf[0].get_texttrace()
+                        for char in span["chars"]
+                    )
+                    * 25.4
+                    / 72
+                )
+        else:
+            target_baseline = vertical_label_baseline(root, title_key)
+        dx = baseline - target_baseline
+        translate_panel(root, (title_key,), dx, 0, width)
+
+
 def separate_panel_letters(root, keys, width):
     container = root.find(".//*[@id='panel-letters']")
     if container is None:
@@ -257,6 +293,26 @@ def match_rdm_width(root, masks, bounds, width):
         ("rdm-example-3", difference),
     ):
         translate_panel(root, (key,), offset, 0, width)
+    axis = root.find(".//*[@id='rdm-example-x-axis']")
+    if axis is not None:
+        # Keep omitted-time markers and the axis attached to the spaced examples.
+        for key, fraction in (
+            ("rdm-ellipsis-1", 0.25),
+            ("rdm-ellipsis-2", 0.75),
+            ("rdm-ellipsis-3", 1),
+            ("rdm-time-axis-label", 0.5),
+        ):
+            node = root.find(f".//*[@id='{key}']")
+            mm = millimetres_per_unit(root, node, width)
+            node.set("x", f"{float(node.get('x')) + difference * fraction / mm:.8g}")
+        ellipses = [root.find(f".//*[@id='rdm-ellipsis-{i}']") for i in range(4)]
+        axis_y = float(axis.get("data-axis-y"))
+        axis.set("d", rdm_axis_path([float(n.get("x")) for n in ellipses], axis_y))
+        _, top, _, bottom = ink_bounds(root, ("rdm-example-x-axis",))
+        for node in ellipses:
+            key = node.get("id")
+            _, y1, _, y2 = ink_bounds(root, (key,))
+            translate_panel(root, (key,), 0, (top + bottom - y1 - y2) / 2, width)
     masks["example-rdms"] = ink_mask(root, ("example-rdms",))
     bounds["example-rdms"] = mask_bounds(masks["example-rdms"])
 
@@ -322,6 +378,8 @@ def pack_panels(root, figure, style):
     edge = style["layout"]["edge_mm"]
     label_gap = style["layout"]["label_gap_mm"]
     width = style["width_mm"]
+    if figure == "fig6":
+        align_quality_y_titles(root, width)
     keys = [key for column in columns for key in column]
     letters = separate_panel_letters(root, keys, width)
     if figure == "fig4":
@@ -338,23 +396,31 @@ def pack_panels(root, figure, style):
             rows[key] = label_row((key,), masks, bounds, letters, label_gap)
     if figure == "fig7":
         first, second, curves = [bounds[key] for key in keys]
-        diamonds_bottom = ink_bounds(root, ("rdm-200ms", "rdm-600ms", "rdm-1000ms"))[3]
+        rdm_axis = root.find(".//*[@id='rdm-example-x-axis']")
+        rdm_baseline = (
+            ("rdm-example-x-axis",)
+            if rdm_axis is not None
+            else tuple(f"rdm-{time}ms" for time in RDM_TIMES_MS)
+        )
+        rdm_bottom = ink_bounds(root, rdm_baseline)[3]
         spine_bottom = ink_bounds(root, ("rsa-eeg-x-axis",))[3]
         lower_row = first[3] - first[1] + gap + rows["example-rdms"][1]
         translate_panel(
             root,
             ("rsa-eeg",),
             0,
-            curves[1] + lower_row + diamonds_bottom - second[1] - spine_bottom,
+            curves[1] + lower_row + rdm_bottom - second[1] - spine_bottom,
             width,
         )
         bounds["rsa"] = ink_bounds(root, ("rsa",))
-        # Match the foot of the diamonds to the spine and the caption ink below it.
+        # Match the two time-axis spines and their axis labels.
         left_bottom = lower_row + second[3] - second[1]
         right_bottom = bounds["rsa"][3] - curves[1]
         translate_panel(
             root,
-            tuple(f"rdm-time-label-{i}" for i in range(1, 4)),
+            ("rdm-time-axis-label",)
+            if rdm_axis is not None
+            else tuple(f"rdm-time-label-{i}" for i in range(1, 4)),
             0,
             right_bottom - left_bottom,
             width,

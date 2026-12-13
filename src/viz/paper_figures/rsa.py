@@ -1,13 +1,20 @@
 """Figure 7 – ROI and RDM assets with vector time courses from the archived values."""
 
+import base64
 import csv
 from collections import defaultdict
+from io import BytesIO
 from math import sqrt
 
-from .svg import ASSETS, canvas, element, image, panel_letter, path, text
+import matplotlib as mpl
+import numpy as np
+from PIL import Image
+
+from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
 
 EARLY = "#5e9dc3"
 LATERAL = "#f5a64c"
+RDM_TIMES_MS = (250, 500, 750)
 RSA = {
     "line_width": 1.3,
     "axis_width": 0.8,
@@ -91,13 +98,55 @@ def draw_rois(fig):
     )
 
 
+def rdm_axis_path(centres, y, gap=6):
+    """Leave space for ellipses between the horizontal time-axis segments."""
+    return " ".join(
+        f"M{left + gap:.8g},{y:.8g} H{right - gap:.8g}"
+        for left, right in zip(centres, centres[1:])
+    )
+
+
+def rdm_texture(parent, matrix, x, y, side, clip):
+    """Embed a borderless lower-triangular RDM without changing its values."""
+    assert matrix.shape == (180, 180)
+    lower = np.tril(np.ones(matrix.shape, dtype=bool), k=-1)
+    if not np.isfinite(matrix[lower]).all():
+        raise ValueError("RDM contains nonfinite off-diagonal values.")
+    rgba = mpl.colormaps["RdBu_r"](mpl.colors.Normalize(-1, 1)(matrix), bytes=True)
+    rgba[~lower, 3] = 0
+    # Preserve sharp category cells when the texture is scaled for export.
+    rgba = np.repeat(np.repeat(rgba, 6, axis=0), 6, axis=1)
+    data = BytesIO()
+    Image.fromarray(rgba).save(data, format="PNG")
+    node = element(
+        parent,
+        "image",
+        x=x,
+        y=y,
+        width=side,
+        height=side,
+        preserveAspectRatio="none",
+        clip_path=clip,
+    )
+    node.set(
+        f"{{{XLINK}}}href",
+        "data:image/png;base64," + base64.b64encode(data.getvalue()).decode("ascii"),
+    )
+
+
 def draw_rdm_examples(fig):
     group = element(fig, "g", id="example-rdms")
-    assets = ASSETS / "fig7"
+    with np.load(ASSETS.parent / "archived-rdms-200hz.npz") as archive:
+        if tuple(archive["times_ms"]) != RDM_TIMES_MS:
+            raise ValueError("Archived RDM times do not match the example labels.")
+        matrices = {modality: archive[modality] for modality in ("meg", "eeg")}
+    axis_y = 257
+    omitted = (20, 109.5, 208.5, 298)
     panel_letter(group, 7, 156, "b")
-    for number, time in enumerate((200, 600, 1000)):
+    for number, time in enumerate(RDM_TIMES_MS):
         example = element(group, "g", id=f"rdm-example-{number + 1}")
-        x, y, half = 60 + 99 * number, 211, 40
+        x, half = 60 + 99 * number, 32
+        y = axis_y - half
         side = half * sqrt(2)
         square = element(
             example, "g", id=f"rdm-{time}ms", transform=f"translate({x} {y}) rotate(45)"
@@ -110,28 +159,71 @@ def draw_rdm_examples(fig):
             part = element(
                 square, "g", transform=f"rotate({angle})", id=f"rdm-{time}-{modality}"
             )
-            image(
+            rdm_texture(
                 part,
-                assets / f"rdm-{time}-{modality}.png",
+                matrices[modality][number],
                 -k,
                 -k,
                 side,
-                side,
-                fit="none",
-                clip_path=f"url(#triangle-{time})",
+                f"url(#triangle-{time})",
             )
         text(
             example,
             x,
-            y + half + RSA["time_label_offset"],
-            f"{time} ms",
+            axis_y + 11,
+            str(time),
+            RSA["label_size"],
+            anchor="middle",
+            role="tick",
+            id=f"rdm-time-label-{number + 1}",
+        )
+        path(example, f"M{x},{axis_y} v3.5", width=RSA["axis_width"])
+    for number, x in enumerate(omitted):
+        text(
+            group,
+            x,
+            axis_y + 2,
+            "…",
             RSA["label_size"],
             anchor="middle",
             role="plot_label",
-            id=f"rdm-time-label-{number + 1}",
+            id=f"rdm-ellipsis-{number}",
         )
-    text(group, 25, 189, "MEG", RSA["label_size"], anchor="middle", role="plot_label")
-    text(group, 96, 189, "EEG", RSA["label_size"], anchor="middle", role="plot_label")
+    path(
+        group,
+        rdm_axis_path(omitted, axis_y),
+        width=RSA["axis_width"],
+        id="rdm-example-x-axis",
+        data_axis_y=axis_y,
+    )
+    text(
+        group,
+        159,
+        axis_y + RSA["time_label_offset"],
+        "Time (ms)",
+        RSA["label_size"],
+        anchor="middle",
+        role="axis",
+        id="rdm-time-axis-label",
+    )
+    text(
+        group,
+        30,
+        axis_y - 8,
+        "MEG",
+        RSA["label_size"],
+        anchor="middle",
+        role="plot_label",
+    )
+    text(
+        group,
+        90,
+        axis_y - 8,
+        "EEG",
+        RSA["label_size"],
+        anchor="middle",
+        role="plot_label",
+    )
 
 
 def load_curves(table):

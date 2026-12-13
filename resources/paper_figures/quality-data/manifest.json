@@ -1,0 +1,62 @@
+{
+  "method": "Within-participant all-trial evoked RMS in response window divided by its baseline temporal SD (ddof=0), converted by 20 log10; sensor dB values averaged across participants for maps.",
+  "sampling_hz": 250,
+  "passband_hz": [
+    0.1,
+    40
+  ],
+  "baseline_ms": [
+    -100,
+    0
+  ],
+  "overall_ms": [
+    0,
+    2000
+  ],
+  "windows_ms": [
+    [
+      100,
+      200
+    ],
+    [
+      200,
+      300
+    ],
+    [
+      900,
+      1000
+    ],
+    [
+      1000,
+      1100
+    ],
+    [
+      1800,
+      1900
+    ],
+    [
+      1900,
+      2000
+    ]
+  ],
+  "overall_window_id": 7,
+  "cohorts": {
+    "MEG": 30,
+    "EEG": 28
+  },
+  "head_motion_unit": "cm",
+  "head_omitted_scatter": {
+    "subject": 19,
+    "from_run": 7,
+    "run": 8,
+    "median_includes_all_pairs": true
+  },
+  "inputs": {
+    "snr-maps.tsv": "e63e465f7b0294ff0d183eb947919032ee5b8b6ebb37180df10bf19772f8bc86",
+    "head-motion.csv": "46ec9e576b6b3a5e9ed69a31ede3bbce61e2447789a4fc0787b26e41696a5d9b",
+    "snr-by-sensor.tsv": "a4d85424b297a9007f3e49b6f4a0b1a9c93d9dee84fa25a21fe2f6b8ab32bdb8",
+    "accuracy.csv": "c967cd5ec896af36c3c38427b17d545b2e006140b43e9fb4a0ddec983764d02f",
+    "sensor-layouts.tsv": "890726f02765a48994647b601964da37e7cb0c033242de9e130d6026d5144af9"
+  },
+  "source": "HAD-MEEG Scientific Data revision analysis; released epochs retain baseline z normalization."
+}

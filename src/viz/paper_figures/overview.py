@@ -236,7 +236,7 @@ def build_overview(style, table):
             task,
             x,
             160,
-            "23 hours" if mode == "MEG" else "21 hours",
+            "24 hours" if mode == "MEG" else "21 hours",
             size,
             anchor="middle",
         )
