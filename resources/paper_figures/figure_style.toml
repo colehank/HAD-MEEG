@@ -44,6 +44,8 @@ channel_label_halo_width_pt = 1.7
 # Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps.
 [fig6]
 row_height_mm = 79.756
+snr_upper_db = 42
+snr_ticks_db = [0, 20, 42]
 plot_left_mm = 24.018787270030757
 plot_right_mm = 289.4560766168938
 plot_bottom_mm = 16.189886863806045

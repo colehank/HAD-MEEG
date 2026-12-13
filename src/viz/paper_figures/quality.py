@@ -286,8 +286,11 @@ def _plot_snr_violin(fig, scores, style, *, extra_height_mm=0):
     plot_participant_violins(ax, scores, x="subject", y="snr_db", palette=palette)
     ax.set_ylabel("")
     lo, hi = scores.snr_db.min(), scores.snr_db.max()
-    ax.set_ylim(min(0, 10 * np.floor(lo / 10)), 10 * np.ceil(hi / 10))
-    ax.set_yticks([0, 20, 40, 50])
+    upper = style["snr_upper_db"]
+    if hi > upper:
+        raise ValueError(f"Figure 6c SNR maximum {hi:.2f} dB exceeds {upper} dB.")
+    ax.set_ylim(min(0, 10 * np.floor(lo / 10)), upper)
+    ax.set_yticks(style["snr_ticks_db"])
     ax.set_ylabel("SNR (dB)", fontsize=SIZES["axis"])
     meg = set(scores.loc[scores.modality.eq("MEG"), "subject"])
     eeg = set(scores.loc[scores.modality.eq("EEG"), "subject"])
