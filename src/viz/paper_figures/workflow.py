@@ -1,6 +1,6 @@
 """Figure 3 – the recording, denoising, and epoching workflow."""
 
-from .svg import canvas, element, path, stealth_arrow, text
+from .svg import canvas, element, path, reserve_content_margin, stealth_arrow, text
 from .typography import svg_points
 
 PALETTE = {
@@ -19,6 +19,7 @@ WORKFLOW = {"line_width": 1.2, "note_size": 8.5, "line_spacing": 1.18}
 
 def build_workflow(style):
     fig = canvas(600, 255, style["width_mm"], style["font"])
+    reserve_content_margin(fig, style, 5, 595)
     p = PALETTE
     cfg = WORKFLOW
     rule = cfg["line_width"]
@@ -144,10 +145,19 @@ def build_workflow(style):
     step(clean, 18, 183, 113, "Bad channel fixing")
     step(clean, 147, 183, 114, "Line noise reduction")
     for y, line, second_line in (
-        (168, "Third-gradient", "compensation"),
+        (168, "Third-order gradient", "compensation"),
         (198, "Re-reference", None),
     ):
-        box(clean, 309, y, 106, 27, p["process"], p["process_ink"])
+        box(
+            clean,
+            309,
+            y,
+            106,
+            27,
+            p["process"],
+            p["process_ink"],
+            id="gradient-compensation-frame" if y == 168 else "rereference-frame",
+        )
         label(clean, 362, y + 16.5, line, second_line)
     step(clean, 458, 183, 123, "ICA artifact reduction")
     stealth_arrow(clean, ((131, 197.5), (146, 197.5)), width=rule)

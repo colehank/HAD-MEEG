@@ -376,10 +376,33 @@ def space_workflow_legend(root, style):
         right = icon_left + icon_shift - gaps["workflow_legend_gap_mm"]
 
 
+def trim_vertical_margins(root, style):
+    """Set the native diagrams' outer top/bottom margins without scaling text."""
+    with svg_pdf(root) as pdf:
+        pix = pdf[0].get_pixmap(dpi=BOUNDS_DPI, alpha=True)
+        mask = Image.frombytes("RGBA", (pix.width, pix.height), pix.samples).getchannel(
+            "A"
+        )
+    _, top, _, bottom = mask_bounds(mask)
+    x, y, width, _ = map(float, root.get("viewBox").split())
+    edge = style["layout"]["edge_mm"]
+    units_per_mm = width / style["width_mm"]
+    height_mm = bottom - top + 2 * edge
+    root.set(
+        "viewBox",
+        f"{x:.10g} {y + (top - edge) * units_per_mm:.10g} {width:.10g} {height_mm * units_per_mm:.10g}",
+    )
+    root.set("height", f"{height_mm:.10g}mm")
+
+
 def pack_panels(root, figure, style):
+    if figure == "fig1":
+        trim_vertical_margins(root, style)
+        return
     if figure == "fig3":
         align_workflow_notes(root, style)
         space_workflow_legend(root, style)
+        trim_vertical_margins(root, style)
         return
     if figure == "fig2":
         width = style["width_mm"]
@@ -464,7 +487,15 @@ def pack_panels(root, figure, style):
             0,
             max(bounds[key][2] - bounds[key][0] for key in columns[0]),
         )
-    grid_width = sum(right - left for left, right in column_edges) + gap * (
+    column_gap = gap
+    if figure == "fig5":
+        column_gap = max(
+            gap,
+            width
+            - 2 * style["layout"]["content_edge_mm"]
+            - sum(right - left for left, right in column_edges),
+        )
+    grid_width = sum(right - left for left, right in column_edges) + column_gap * (
         len(columns) - 1
     )
     if grid_width > width - 2:
@@ -501,7 +532,7 @@ def pack_panels(root, figure, style):
             )
             y += header + bottom - top + gap + bottom_offset
         ink_bottom = max(ink_bottom, y - gap)
-        next_column += right - left + gap
+        next_column += right - left + column_gap
     height_mm = ink_bottom + edge
     view_width = float(root.get("viewBox").split()[2])
     root.set("viewBox", f"0 0 {view_width:g} {height_mm * view_width / width:.8g}")

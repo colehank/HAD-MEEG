@@ -112,60 +112,69 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
     _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 
-    def visit(entries, depth, row, parents):
+    rows, spines = [], []
+
+    def visit(entries, depth, parent_row):
         items = (
             list(entries.items())
             if isinstance(entries, dict)
             else [(key, None) for key in entries]
         )
-        for index, (key, below) in enumerate(items):
-            row += 1
-            py = y + row * dy
-            final = index == len(items) - 1
-            px = x + depth * dx + 2
-            for column in parents:
-                bx = x + column * dx + 2
-                path(
-                    parent,
-                    f"M{bx},{py - dy + 2.2} v{dy}",
-                    width=cfg["line_width"],
-                    stroke=cfg["line_color"],
-                )
-            path(
-                parent,
-                f"M{px},{py - dy + 2.2} V{py - 2.4} h{dx - 3}"
-                + ("" if final else f" m{3 - dx},0 v4.6"),
-                width=cfg["line_width"],
-                stroke=cfg["line_color"],
-                linecap="butt" if key == "…" else "round",
-                id=f"{parent.get('id')}-branch-{row}",
-            )
-            if key == "…":
-                dots = draw_ellipsis(
-                    parent,
-                    px + dx - 3 + half_width,
-                    py - 2.4,
-                    diameter,
-                    dot_gap,
-                    key=f"{parent.get('id')}-ellipsis-{row}",
-                )
-                dots.set("data-line-id", f"{parent.get('id')}-branch-{row}")
-            else:
-                text(
-                    parent,
-                    px + dx,
-                    py,
-                    key,
-                    font,
-                    fill=cfg["directory_color"] if key.endswith("/") else "#161616",
-                )
+        child_rows = []
+        for key, below in items:
+            row = len(rows) + 1
+            rows.append((row, depth, key))
+            child_rows.append(row)
             if below:
-                row = visit(
-                    below, depth + 1, row, parents if final else (*parents, depth)
-                )
-        return row
+                visit(below, depth + 1, row)
+        if child_rows:
+            spines.append((depth, parent_row, child_rows[-1]))
 
-    return visit(children, 0, 0, ())
+    visit(children, 0, 0)
+    # Draw every directory's vertical stem once. Shared round-capped fragments
+    # otherwise leave little crossbars or dark joins at successive row boundaries.
+    for index, (depth, first_row, last_row) in enumerate(spines):
+        px = x + depth * dx + 2
+        path(
+            parent,
+            f"M{px},{y + first_row * dy + 2.2} V{y + last_row * dy - 2.4}",
+            width=cfg["line_width"],
+            stroke=cfg["line_color"],
+            linecap="butt",
+            id=f"{parent.get('id')}-spine-{index}",
+        )
+    for row, depth, key in rows:
+        py = y + row * dy
+        px = x + depth * dx + 2
+        path(
+            parent,
+            f"M{px},{py - 2.4} h{dx - 3}",
+            width=cfg["line_width"],
+            stroke=cfg["line_color"],
+            linecap="butt",
+            id=f"{parent.get('id')}-branch-{row}",
+        )
+        if key == "…":
+            dots = draw_ellipsis(
+                parent,
+                px + dx - 3 + half_width,
+                py - 2.4,
+                diameter,
+                dot_gap,
+                key=f"{parent.get('id')}-ellipsis-{row}",
+            )
+            dots.set("data-line-id", f"{parent.get('id')}-branch-{row}")
+        else:
+            text(
+                parent,
+                px + dx,
+                py,
+                key,
+                font,
+                fill=cfg["directory_color"] if key.endswith("/") else "#161616",
+            )
+
+    return len(rows)
 
 
 def build_bids_tree(style):

@@ -287,7 +287,7 @@ def _plot_snr_violin(fig, scores, style, *, extra_height_mm=0):
     ax.set_ylabel("")
     lo, hi = scores.snr_db.min(), scores.snr_db.max()
     ax.set_ylim(min(0, 10 * np.floor(lo / 10)), 10 * np.ceil(hi / 10))
-    ax.set_yticks([0, 20, 40])
+    ax.set_yticks([0, 20, 40, 50])
     ax.set_ylabel("SNR (dB)", fontsize=SIZES["axis"])
     meg = set(scores.loc[scores.modality.eq("MEG"), "subject"])
     eeg = set(scores.loc[scores.modality.eq("EEG"), "subject"])

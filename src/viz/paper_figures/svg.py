@@ -46,6 +46,20 @@ def canvas(width, height, width_mm, font):
     )
 
 
+def reserve_content_margin(root, style, left, right):
+    """Inset a drawing uniformly; final typography is set in physical points."""
+    edge = style["layout"]["content_edge_mm"]
+    width_mm = style["width_mm"]
+    if not 0 < 2 * edge < width_mm or right <= left:
+        raise ValueError("Invalid figure content bounds or margins.")
+    _, y, _, height = map(float, root.get("viewBox").split())
+    width = (right - left) * width_mm / (width_mm - 2 * edge)
+    x = (left + right - width) / 2
+    root.set("viewBox", f"{x:.10g} {y:.10g} {width:.10g} {height:.10g}")
+    root.set("height", f"{height * width_mm / width:.10g}mm")
+    root.set("data-content-edge-mm", str(edge))
+
+
 def text(
     parent, x, y, content, size, *, anchor="start", bold=False, role=None, **attrs
 ):

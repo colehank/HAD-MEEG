@@ -4,7 +4,18 @@ import csv
 from math import cos, pi, sin
 
 from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
-from .svg import ASSETS, arrow, canvas, element, image, panel, path, stealth_arrow, text
+from .svg import (
+    ASSETS,
+    arrow,
+    canvas,
+    element,
+    image,
+    panel,
+    path,
+    reserve_content_margin,
+    stealth_arrow,
+    text,
+)
 
 
 # Figure 1 positions are in a 600 × 357 drawing box.
@@ -18,6 +29,9 @@ OVERVIEW = {
     "focus_frame": 3,  # zero-based
     "fixation_xy": (0.5, 0.5),  # normalized screen center
     "frame_fit": "none",  # use "xMidYMid slice" to crop instead of stretching
+    "frame_bottom_crop": 0.075,
+    "focus_line_width": 1.2,
+    "guide_line_width": 0.8,
     "text_size": 10.6,
     "line_width": 1.2,
     "frames": [f"frame-{n:02d}.jpg" for n in range(1, 8)],
@@ -181,6 +195,12 @@ def build_overview(style, table):
     fig = canvas(600, 357, style["width_mm"], style["font"])
     cfg = OVERVIEW
     size, rule = cfg["text_size"], cfg["line_width"]
+    reserve_content_margin(
+        fig,
+        style,
+        cfg["frame_x"] - rule / 2,
+        cfg["frame_x"] + len(cfg["frames"]) * cfg["frame_width"] + rule / 2,
+    )
     left, right = cfg["left_recorder"], cfg["right_recorder"]
     cohort_size = len(HAD_FMRI_COHORT)
     returning_eeg = cohort_size - len(EEG_MISSING_SUBJECTS)
@@ -263,16 +283,24 @@ def build_overview(style, table):
     frames = element(task, "g", id="video-frames")
     x0, y0 = cfg["frame_x"], cfg["frame_y"]
     w, h = cfg["frame_width"], cfg["frame_height"]
+    zoom = 1 / (1 - cfg["frame_bottom_crop"])
+    clips = element(frames, "defs")
     for index, filename in enumerate(cfg["frames"]):
+        x = x0 + index * w
+        key = f"video-frame-window-{index + 1}"
+        clip = element(clips, "clipPath", id=key, clipPathUnits="userSpaceOnUse")
+        element(clip, "rect", x=x, y=y0, width=w, height=h)
+        # Frame the supplied illustration in a fixed viewport; keep source JPEGs intact.
         image(
             frames,
             ASSETS / "fig1" / filename,
-            x0 + index * w,
+            x - (zoom - 1) * w / 2,
             y0,
-            w,
-            h,
+            w * zoom,
+            h * zoom,
             fit=cfg["frame_fit"],
             id=f"video-frame-{index + 1}",
+            clip_path=f"url(#{key})",
         )
     focal_x = x0 + cfg["focus_frame"] * w
     element(
@@ -284,7 +312,7 @@ def build_overview(style, table):
         height=h,
         fill="none",
         stroke="#111",
-        stroke_width=1.65,
+        stroke_width=cfg["focus_line_width"],
     )
     fix_x, fix_y = cfg["fixation_xy"]
     element(
@@ -324,7 +352,8 @@ def build_overview(style, table):
     path(
         timeline,
         f"M{x0},{bottom + 4} L{focus_start:.5f},{high} M{end_x},{bottom + 4} L{focus_end:.5f},{high}",
-        width=rule,
+        width=cfg["guide_line_width"],
+        id="trial-frame-guides",
     )
     signal = f"M{left_limit},{low}"
     for onset in onsets:
@@ -336,7 +365,9 @@ def build_overview(style, table):
         id="trial-signal",
         linecap="butt",
     )
-    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 600)
+    diameter, dot_gap = ellipsis_dimensions(
+        style, style["width_mm"] / float(fig.get("viewBox").split()[2])
+    )
     _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     for side, center in (
         ("left", left_limit - half_width),

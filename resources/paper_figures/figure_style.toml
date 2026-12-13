@@ -25,6 +25,7 @@ superscript = 8.5
 [layout]
 panel_gap_mm = 6
 edge_mm = 3
+content_edge_mm = 7
 label_gap_mm = 1.5
 y_tick_gap_mm = 2.5
 y_label_gap_mm = 13
