@@ -2,8 +2,6 @@
 
 import re
 
-from pymupdf import Font
-
 from .svg import SVG, element
 
 TEXT = f"{{{SVG}}}text"
@@ -154,7 +152,7 @@ def normalize_typography(root, figure, style, sizes):
         node.set("font-family", style["font"])
         set_style(node, properties)
     if figure == "fig4":
-        add_channel_label_backgrounds(root, style)
+        add_channel_label_halos(root, style)
     if figure == "fig6":
         quality = root.find(f"{VIEWPORT}[@id='quality']")
         if quality is not None:
@@ -162,49 +160,18 @@ def normalize_typography(root, figure, style, sizes):
             position_modality_letters(root, sizes["tick"] * style["text_scale"], scale)
 
 
-def add_channel_label_backgrounds(root, style):
-    """Protect channel names from overplotted traces with a translucent white box."""
-    font = Font(style["font"])
-    for node in list(root.iter(TEXT)):
+def add_channel_label_halos(root, style):
+    """Add a translucent white stroke around glyphs, beneath their black fill."""
+    for node in root.iter(TEXT):
         content = "".join(node.itertext())
         if not CHANNEL_NAME.fullmatch(content) or content.endswith(
             ("-raw", "-cleaned")
         ):
             continue
-        size = float(node.get("font-size"))
-        mm = (
-            svg_points(root, tuple(node.iterancestors()), style["width_mm"]) * 25.4 / 72
-        )
-        pad = style["channel_label_padding_mm"] / mm
-        cursor, bounds = 0, []
-        for char in content:
-            box = font.glyph_bbox(ord(char))
-            bounds.append((cursor + box.x0, box.y0, cursor + box.x1, box.y1))
-            cursor += font.glyph_advance(ord(char))
-        x, y = float(node.get("x")), float(node.get("y"))
-        anchor = paint_property(node, "text-anchor", "start")
-        start = x - size * cursor * {"start": 0, "middle": 0.5, "end": 1}[anchor]
-        left = start + size * min(box[0] for box in bounds) - pad
-        right = start + size * max(box[2] for box in bounds) + pad
-        # Right-aligned labels end at the trace boundary; keep their background
-        # inside that same boundary so the original panel margins are retained.
-        if anchor == "end":
-            right = min(right, x)
-        top = y - size * max(box[3] for box in bounds) - pad
-        bottom = y - size * min(box[1] for box in bounds) + pad
-        parent = node.getparent()
-        box = element(
-            parent,
-            "rect",
-            x=left,
-            y=top,
-            width=right - left,
-            height=bottom - top,
-            rx=pad / 2,
-            fill="white",
-            fill_opacity=style["channel_label_background_alpha"],
-            stroke="none",
-            data_channel_label=content,
-            transform=node.get("transform", ""),
-        )
-        parent.insert(parent.index(node), box)
+        points = svg_points(root, tuple(node.iterancestors()), style["width_mm"])
+        node.set("stroke", "white")
+        node.set("stroke-opacity", str(style["channel_label_halo_alpha"]))
+        node.set("stroke-width", f"{style['channel_label_halo_width_pt'] / points:.8g}")
+        node.set("stroke-linejoin", "round")
+        node.set("paint-order", "stroke fill")
+        node.set("data-channel-label-halo", content)

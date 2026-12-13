@@ -38,8 +38,8 @@ workflow_legend_gap_mm = 15
 ellipsis_gap_mm = 0.5
 
 [fig4]
-channel_label_background_alpha = 0.8
-channel_label_padding_mm = 0.3
+channel_label_halo_alpha = 0.8
+channel_label_halo_width_pt = 1.7
 
 # Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps.
 [fig6]
