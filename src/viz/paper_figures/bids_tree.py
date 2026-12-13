@@ -108,7 +108,9 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
     dx = cfg["depth_step"]
     dy = cfg["line_height"] if line_height is None else line_height
     font = cfg["font_size"]
-    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 620)
+    diameter, dot_gap = ellipsis_dimensions(
+        style, style["width_mm"] / 620, cfg["line_width"]
+    )
     _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 

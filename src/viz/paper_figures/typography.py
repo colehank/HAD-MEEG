@@ -1,11 +1,16 @@
 """Apply physical font sizes after all SVG panels have been placed."""
 
+import re
+
+from pymupdf import Font
+
 from .svg import SVG, element
 
 TEXT = f"{{{SVG}}}text"
 TSPAN = f"{{{SVG}}}tspan"
 VIEWPORT = f"{{{SVG}}}svg"
 ICA_ROW_LABELS = {"cardio", "saccade", "blink"}
+CHANNEL_NAME = re.compile(r"^(?:MEG|EEG)-[A-Za-z0-9]+$")
 
 
 def inline_style(node):
@@ -148,8 +153,58 @@ def normalize_typography(root, figure, style, sizes):
             node.set("data-font-size-pt", f"{sizes[role] * style['text_scale']:.8g}")
         node.set("font-family", style["font"])
         set_style(node, properties)
+    if figure == "fig4":
+        add_channel_label_backgrounds(root, style)
     if figure == "fig6":
         quality = root.find(f"{VIEWPORT}[@id='quality']")
         if quality is not None:
             scale = svg_points(root, (quality,), style["width_mm"])
             position_modality_letters(root, sizes["tick"] * style["text_scale"], scale)
+
+
+def add_channel_label_backgrounds(root, style):
+    """Protect channel names from overplotted traces with a translucent white box."""
+    font = Font(style["font"])
+    for node in list(root.iter(TEXT)):
+        content = "".join(node.itertext())
+        if not CHANNEL_NAME.fullmatch(content) or content.endswith(
+            ("-raw", "-cleaned")
+        ):
+            continue
+        size = float(node.get("font-size"))
+        mm = (
+            svg_points(root, tuple(node.iterancestors()), style["width_mm"]) * 25.4 / 72
+        )
+        pad = style["channel_label_padding_mm"] / mm
+        cursor, bounds = 0, []
+        for char in content:
+            box = font.glyph_bbox(ord(char))
+            bounds.append((cursor + box.x0, box.y0, cursor + box.x1, box.y1))
+            cursor += font.glyph_advance(ord(char))
+        x, y = float(node.get("x")), float(node.get("y"))
+        anchor = paint_property(node, "text-anchor", "start")
+        start = x - size * cursor * {"start": 0, "middle": 0.5, "end": 1}[anchor]
+        left = start + size * min(box[0] for box in bounds) - pad
+        right = start + size * max(box[2] for box in bounds) + pad
+        # Right-aligned labels end at the trace boundary; keep their background
+        # inside that same boundary so the original panel margins are retained.
+        if anchor == "end":
+            right = min(right, x)
+        top = y - size * max(box[3] for box in bounds) - pad
+        bottom = y - size * min(box[1] for box in bounds) + pad
+        parent = node.getparent()
+        box = element(
+            parent,
+            "rect",
+            x=left,
+            y=top,
+            width=right - left,
+            height=bottom - top,
+            rx=pad / 2,
+            fill="white",
+            fill_opacity=style["channel_label_background_alpha"],
+            stroke="none",
+            data_channel_label=content,
+            transform=node.get("transform", ""),
+        )
+        parent.insert(parent.index(node), box)

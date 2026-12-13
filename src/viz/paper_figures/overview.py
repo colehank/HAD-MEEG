@@ -32,6 +32,7 @@ OVERVIEW = {
     "frame_bottom_crop": 0.075,
     "focus_line_width": 1.2,
     "guide_line_width": 0.8,
+    "partial_video_s": 0.8,
     "text_size": 10.6,
     "line_width": 1.2,
     "frames": [f"frame-{n:02d}.jpg" for n in range(1, 8)],
@@ -338,9 +339,24 @@ def build_overview(style, table):
     timeline = element(task, "g", id="trial-timeline")
     high, low = 296, 307
     video_s, fixation_s, fifth_fixation_s = 2, 1, 4
-    left_limit, right_limit = 32, 568
-    onsets = [fifth_fixation_s + i * (video_s + fixation_s) for i in range(5)]
-    window_s = onsets[-1] + video_s + fifth_fixation_s
+    diameter, dot_gap = ellipsis_dimensions(
+        style, style["width_mm"] / float(fig.get("viewBox").split()[2]), rule
+    )
+    # Align the outer ink edges of the continuation dots to the bottom run
+    # bracket, rather than insetting the whole time course from that boundary.
+    left_center = x0 - rule / 2 + 1.5 * diameter + dot_gap
+    right_center = end_x + rule / 2 - 1.5 * diameter - dot_gap
+    left_limit = ellipsis_geometry(left_center, diameter, dot_gap)[1]
+    right_limit = ellipsis_geometry(right_center, diameter, dot_gap)[0]
+    # Show the end of the preceding clip and the start of the following clip.
+    # The five complete clips still have 1-s fixation gaps within the group,
+    # with a 4-s fixation after every fifth clip.
+    partial_s = cfg["partial_video_s"]
+    onsets = [
+        partial_s + fifth_fixation_s + i * (video_s + fixation_s) for i in range(5)
+    ]
+    next_onset = onsets[-1] + video_s + fifth_fixation_s
+    window_s = next_onset + partial_s
     units_per_second = (right_limit - left_limit) / window_s
 
     def timeline_x(seconds):
@@ -355,31 +371,28 @@ def build_overview(style, table):
         width=cfg["guide_line_width"],
         id="trial-frame-guides",
     )
-    signal = f"M{left_limit},{low}"
+    signal = f"M{left_limit:.5f},{high} H{timeline_x(partial_s):.5f} V{low}"
     for onset in onsets:
         signal += f" H{timeline_x(onset):.5f} V{high} H{timeline_x(onset + video_s):.5f} V{low}"
     path(
         timeline,
-        signal + f" H{right_limit}",
+        signal + f" H{timeline_x(next_onset):.5f} V{high} H{right_limit:.5f}",
         width=rule,
         id="trial-signal",
         linecap="butt",
     )
-    diameter, dot_gap = ellipsis_dimensions(
-        style, style["width_mm"] / float(fig.get("viewBox").split()[2])
-    )
-    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     for side, center in (
-        ("left", left_limit - half_width),
-        ("right", right_limit + half_width),
+        ("left", left_center),
+        ("right", right_center),
     ):
-        draw_ellipsis(
-            timeline, center, low, diameter, dot_gap, key=f"trial-ellipsis-{side}"
+        dots = draw_ellipsis(
+            timeline, center, high, diameter, dot_gap, key=f"trial-ellipsis-{side}"
         )
+        dots.set("data-line-id", "trial-signal")
     for x, y, label in (
         (timeline_x(focus_onset + video_s / 2), high - 4, "2 s"),
         (timeline_x(focus_onset + video_s + fixation_s / 2), low + 14, "1 s"),
-        (timeline_x(window_s - fifth_fixation_s / 2), low + 14, "4 s / 5 trials"),
+        (timeline_x(next_onset - fifth_fixation_s / 2), low + 14, "4 s / 5 trials"),
     ):
         text(timeline, x, y, label, size, anchor="middle")
     path(timeline, f"M{x0},326 v7 H254 M346,333 H{end_x} v-7", width=rule)

@@ -34,8 +34,12 @@ workflow_tool_right_mm = 6
 workflow_tool_bottom_mm = 1.5
 workflow_legend_label_mm = 3
 workflow_legend_gap_mm = 15
-ellipsis_dot_diameter_mm = 0.5
+# Ellipsis dots inherit their connected line's stroke width.
 ellipsis_gap_mm = 0.5
+
+[fig4]
+channel_label_background_alpha = 0.8
+channel_label_padding_mm = 0.3
 
 # Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps.
 [fig6]

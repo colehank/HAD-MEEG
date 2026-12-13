@@ -593,7 +593,8 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     # its heads and its baseline from the selected time windows.
     axis_segments = [(left_mm, separator_x - overall_gap / 2)]
     start = separator_x + overall_gap / 2
-    dot_diameter, dot_gap = ellipsis_dimensions(style, 1)
+    axis_line_width = ax.spines["bottom"].get_linewidth()
+    dot_diameter, dot_gap = ellipsis_dimensions(style, 1, axis_line_width * 25.4 / 72)
     for center in gap_centers:
         left, right, _ = ellipsis_geometry(center, dot_diameter, dot_gap)
         axis_segments.append((start, left))
@@ -608,7 +609,7 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
                 [0, 0],
                 transform=axis_transform,
                 color="black",
-                linewidth=ax.spines["bottom"].get_linewidth(),
+                linewidth=axis_line_width,
                 clip_on=False,
                 solid_capstyle="butt",
                 gid=f"snr-time-axis-segment-{index}",

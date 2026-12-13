@@ -143,7 +143,9 @@ def draw_rdm_examples(fig, style):
         matrices = {modality: archive[modality] for modality in ("meg", "eeg")}
     axis_y = 257
     omitted = (20, 109.5, 208.5, 298)
-    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 650)
+    diameter, dot_gap = ellipsis_dimensions(
+        style, style["width_mm"] / 650, RSA["axis_width"]
+    )
     _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):

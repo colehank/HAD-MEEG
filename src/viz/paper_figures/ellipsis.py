@@ -5,13 +5,9 @@ from math import isclose
 from .svg import element
 
 
-def ellipsis_dimensions(style, mm_per_unit):
-    """Convert the common physical diameter and clear gap to drawing units."""
-    layout = style["layout"]
-    return (
-        layout["ellipsis_dot_diameter_mm"] / mm_per_unit,
-        layout["ellipsis_gap_mm"] / mm_per_unit,
-    )
+def ellipsis_dimensions(style, mm_per_unit, line_width):
+    """Match dot diameter to the connected stroke; retain the physical clear gap."""
+    return line_width, style["layout"]["ellipsis_gap_mm"] / mm_per_unit
 
 
 def ellipsis_geometry(center, diameter, gap):
