@@ -24,7 +24,14 @@ NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 PANEL_COLUMNS = {
     "fig4": (("psd", "ica"),),
     "fig5": (("dataset-root", "derivatives-and-stimuli"), ("raw-recordings",)),
-    "fig6": (("quality-subfigure_1", "quality-subfigure_2", "quality-subfigure_3"),),
+    "fig6": (
+        (
+            "quality-subfigure_1",
+            "quality-subfigure_2",
+            "quality-snr-distributions",
+            "quality-snr-topomaps",
+        ),
+    ),
     "fig7": (("roi-reference", "example-rdms"), ("rsa",)),
 }
 BOUNDS_DPI = 254  # Measure at 0.1 mm per pixel.

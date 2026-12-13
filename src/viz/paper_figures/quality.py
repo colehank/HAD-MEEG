@@ -440,6 +440,8 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     }
     gap = style["layout"]["panel_gap_mm"]
     violin_panel, map_panel = panel.subfigures(2, 1, hspace=gap / HEIGHT)
+    violin_panel.set_gid("snr-distributions")
+    map_panel.set_gid("snr-topomaps")
     ax = _plot_snr_violin(violin_panel, scores, style)
     plot_left, plot_right = TARGETS["participant_axis_bounds_mm"]
 

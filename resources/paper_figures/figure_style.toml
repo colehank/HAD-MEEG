@@ -34,7 +34,7 @@ workflow_tool_bottom_mm = 1.5
 workflow_legend_label_mm = 3
 workflow_legend_gap_mm = 15
 
-# Figure 6c contains two complete quality rows under one panel letter.
+# Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps.
 [fig6]
 row_height_mm = 79.756
 plot_left_mm = 24.018787270030757

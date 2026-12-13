@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 
 import pymupdf
@@ -25,11 +26,16 @@ from .workflow import build_workflow
 FIGURES = tuple(f"fig{number}" for number in range(1, 8))
 DATA_FIGURES = {"fig4"}
 COMBINED_PDF = "all_figs.pdf"
-# Panel order follows the a/b/c labels, independent of the assembled layout.
+# Panel order follows the letter labels, independent of the assembled layout.
 PANELS = {
     "fig4": ("psd", "ica"),
     "fig5": ("dataset-root", "raw-recordings", "derivatives-and-stimuli"),
-    "fig6": ("quality-subfigure_1", "quality-subfigure_2", "quality-subfigure_3"),
+    "fig6": (
+        "quality-subfigure_1",
+        "quality-subfigure_2",
+        "quality-snr-distributions",
+        "quality-snr-topomaps",
+    ),
     "fig7": ("roi-reference", "example-rdms", "rsa"),
 }
 A4_LANDSCAPE_PT = (297 * 72 / 25.4, 210 * 72 / 25.4)
@@ -222,7 +228,7 @@ def make_figures(
                 else figure
             )
             for index, key in enumerate(PANELS.get(name, ())):
-                letter = "abc"[index]
+                letter = ascii_lowercase[index]
                 export_svg(
                     extract_panel(panel_source, key),
                     directory / f"{name}-{letter}",
