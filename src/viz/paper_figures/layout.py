@@ -6,6 +6,7 @@ from math import ceil, floor
 
 from PIL import Image
 
+from .ellipsis import position_ellipsis
 from .rsa import RDM_TIMES_MS, rdm_axis_path
 from .svg import SVG, element, svg_pdf
 from .typography import (
@@ -311,15 +312,29 @@ def match_rdm_width(root, masks, bounds, width):
         ):
             node = root.find(f".//*[@id='{key}']")
             mm = millimetres_per_unit(root, node, width)
-            node.set("x", f"{float(node.get('x')) + difference * fraction / mm:.8g}")
+            if key.startswith("rdm-ellipsis-"):
+                position_ellipsis(
+                    node,
+                    float(node.get("data-center-x")) + difference * fraction / mm,
+                    float(axis.get("data-axis-y")),
+                )
+            else:
+                node.set(
+                    "x", f"{float(node.get('x')) + difference * fraction / mm:.8g}"
+                )
         ellipses = [root.find(f".//*[@id='rdm-ellipsis-{i}']") for i in range(4)]
         axis_y = float(axis.get("data-axis-y"))
-        axis.set("d", rdm_axis_path([float(n.get("x")) for n in ellipses], axis_y))
-        _, top, _, bottom = ink_bounds(root, ("rdm-example-x-axis",))
-        for node in ellipses:
-            key = node.get("id")
-            _, y1, _, y2 = ink_bounds(root, (key,))
-            translate_panel(root, (key,), 0, (top + bottom - y1 - y2) / 2, width)
+        half_width = (
+            float(ellipses[0].get("data-right")) - float(ellipses[0].get("data-left"))
+        ) / 2
+        axis.set(
+            "d",
+            rdm_axis_path(
+                [float(n.get("data-center-x")) for n in ellipses],
+                axis_y,
+                gap=half_width,
+            ),
+        )
     masks["example-rdms"] = ink_mask(root, ("example-rdms",))
     bounds["example-rdms"] = mask_bounds(masks["example-rdms"])
 

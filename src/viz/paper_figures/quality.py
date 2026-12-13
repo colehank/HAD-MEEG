@@ -25,6 +25,7 @@ from scipy.spatial import ConvexHull
 
 from src import PlotConfig
 from . import FIGURE_RESOURCES
+from .ellipsis import ellipsis_dimensions, ellipsis_geometry
 from .panels import FIGURE6_SOURCE, FIGURE6_LABELED_SOURCE
 from ..participant_quality import (
     plot_participant_violins,
@@ -592,14 +593,15 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     # its heads and its baseline from the selected time windows.
     axis_segments = [(left_mm, separator_x - overall_gap / 2)]
     start = separator_x + overall_gap / 2
-    gap_half_width = 0.14 * column_width
+    dot_diameter, dot_gap = ellipsis_dimensions(style, 1)
     for center in gap_centers:
-        axis_segments.append((start, center - gap_half_width))
-        start = center + gap_half_width
+        left, right, _ = ellipsis_geometry(center, dot_diameter, dot_gap)
+        axis_segments.append((start, left))
+        start = right
     axis_segments.append((start, plot_right))
     axis_lines = []
     axis_transform = time_ax.get_xaxis_transform()
-    for start, end in axis_segments:
+    for index, (start, end) in enumerate(axis_segments):
         axis_lines.extend(
             time_ax.plot(
                 [start, end],
@@ -609,20 +611,22 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
                 linewidth=ax.spines["bottom"].get_linewidth(),
                 clip_on=False,
                 solid_capstyle="butt",
+                gid=f"snr-time-axis-segment-{index}",
             )
         )
-    dot_spacing = 2.8 * 25.4 / 72
-    for center in gap_centers:
+    for index, center in enumerate(gap_centers):
+        _, _, dots = ellipsis_geometry(center, dot_diameter, dot_gap)
         time_ax.plot(
-            [center - dot_spacing, center, center + dot_spacing],
+            dots,
             [0, 0, 0],
             transform=axis_transform,
             linestyle="none",
             marker="o",
-            markersize=1.4,
+            markersize=dot_diameter * 72 / 25.4,
             color="black",
             markeredgewidth=0,
             clip_on=False,
+            gid=f"snr-axis-break-{index}",
         )
     overall_text = time_ax.get_xticklabels()[0]
     overall_text.set_gid("snr-overall-label")

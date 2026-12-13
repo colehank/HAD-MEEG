@@ -3,6 +3,7 @@
 import csv
 from math import cos, pi, sin
 
+from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
 from .svg import ASSETS, arrow, canvas, element, image, panel, path, stealth_arrow, text
 
 
@@ -328,11 +329,22 @@ def build_overview(style, table):
     signal = f"M{left_limit},{low}"
     for onset in onsets:
         signal += f" H{timeline_x(onset):.5f} V{high} H{timeline_x(onset + video_s):.5f} V{low}"
-    path(timeline, signal + f" H{right_limit}", width=rule, id="trial-signal")
-    for side, center in (("left", 15), ("right", 585)):
-        dots = element(timeline, "g", id=f"trial-ellipsis-{side}")
-        for offset in (-7.5, 0, 7.5):
-            element(dots, "circle", cx=center + offset, cy=low, r=0.75)
+    path(
+        timeline,
+        signal + f" H{right_limit}",
+        width=rule,
+        id="trial-signal",
+        linecap="butt",
+    )
+    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 600)
+    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
+    for side, center in (
+        ("left", left_limit - half_width),
+        ("right", right_limit + half_width),
+    ):
+        draw_ellipsis(
+            timeline, center, low, diameter, dot_gap, key=f"trial-ellipsis-{side}"
+        )
     for x, y, label in (
         (timeline_x(focus_onset + video_s / 2), high - 4, "2 s"),
         (timeline_x(focus_onset + video_s + fixation_s / 2), low + 14, "1 s"),

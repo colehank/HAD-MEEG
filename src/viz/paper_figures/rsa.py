@@ -10,6 +10,7 @@ import matplotlib as mpl
 import numpy as np
 from PIL import Image
 
+from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
 from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
 
 EARLY = "#5e9dc3"
@@ -98,7 +99,7 @@ def draw_rois(fig):
     )
 
 
-def rdm_axis_path(centres, y, gap=6):
+def rdm_axis_path(centres, y, *, gap):
     """Leave space for ellipses between the horizontal time-axis segments."""
     return " ".join(
         f"M{left + gap:.8g},{y:.8g} H{right - gap:.8g}"
@@ -134,7 +135,7 @@ def rdm_texture(parent, matrix, x, y, side, clip):
     )
 
 
-def draw_rdm_examples(fig):
+def draw_rdm_examples(fig, style):
     group = element(fig, "g", id="example-rdms")
     with np.load(ASSETS.parent / "archived-rdms-200hz.npz") as archive:
         if tuple(archive["times_ms"]) != RDM_TIMES_MS:
@@ -142,6 +143,8 @@ def draw_rdm_examples(fig):
         matrices = {modality: archive[modality] for modality in ("meg", "eeg")}
     axis_y = 257
     omitted = (20, 109.5, 208.5, 298)
+    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 650)
+    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):
         example = element(group, "g", id=f"rdm-example-{number + 1}")
@@ -179,22 +182,14 @@ def draw_rdm_examples(fig):
         )
         path(example, f"M{x},{axis_y} v3.5", width=RSA["axis_width"])
     for number, x in enumerate(omitted):
-        text(
-            group,
-            x,
-            axis_y + 2,
-            "…",
-            RSA["label_size"],
-            anchor="middle",
-            role="plot_label",
-            id=f"rdm-ellipsis-{number}",
-        )
+        draw_ellipsis(group, x, axis_y, diameter, dot_gap, key=f"rdm-ellipsis-{number}")
     path(
         group,
-        rdm_axis_path(omitted, axis_y),
+        rdm_axis_path(omitted, axis_y, gap=half_width),
         width=RSA["axis_width"],
         id="rdm-example-x-axis",
         data_axis_y=axis_y,
+        linecap="butt",
     )
     text(
         group,
@@ -354,6 +349,6 @@ def draw_curves(fig, table, style):
 def build_rsa(style, table):
     fig = canvas(650, 304, style["width_mm"], style["font"])
     draw_rois(fig)
-    draw_rdm_examples(fig)
+    draw_rdm_examples(fig, style)
     draw_curves(fig, table, style)
     return fig

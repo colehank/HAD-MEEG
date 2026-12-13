@@ -65,7 +65,9 @@ def text(
     return node
 
 
-def path(parent, data, *, stroke="#161616", width=1, fill="none", **attrs):
+def path(
+    parent, data, *, stroke="#161616", width=1, fill="none", linecap="round", **attrs
+):
     return element(
         parent,
         "path",
@@ -73,7 +75,7 @@ def path(parent, data, *, stroke="#161616", width=1, fill="none", **attrs):
         fill=fill,
         stroke=stroke,
         stroke_width=width,
-        stroke_linecap="round",
+        stroke_linecap=linecap,
         stroke_linejoin="round",
         **attrs,
     )

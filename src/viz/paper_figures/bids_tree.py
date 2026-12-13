@@ -1,5 +1,6 @@
 """Figure 5 – representative paths from the current HAD-MEEG BIDS dataset."""
 
+from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
 from .svg import canvas, element, panel_letter, path, text
 
 SUBJECT = "sub-01"
@@ -102,11 +103,13 @@ def examples():
     return root, raw, derivatives
 
 
-def draw_tree(parent, x, y, root, children, *, line_height=None):
+def draw_tree(parent, x, y, root, children, *, style, line_height=None):
     cfg = TREE
     dx = cfg["depth_step"]
     dy = cfg["line_height"] if line_height is None else line_height
     font = cfg["font_size"]
+    diameter, dot_gap = ellipsis_dimensions(style, style["width_mm"] / 620)
+    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 
     def visit(entries, depth, row, parents):
@@ -134,15 +137,28 @@ def draw_tree(parent, x, y, root, children, *, line_height=None):
                 + ("" if final else f" m{3 - dx},0 v4.6"),
                 width=cfg["line_width"],
                 stroke=cfg["line_color"],
+                linecap="butt" if key == "…" else "round",
+                id=f"{parent.get('id')}-branch-{row}",
             )
-            text(
-                parent,
-                px + dx,
-                py,
-                key,
-                font,
-                fill=cfg["directory_color"] if key.endswith("/") else "#161616",
-            )
+            if key == "…":
+                dots = draw_ellipsis(
+                    parent,
+                    px + dx - 3 + half_width,
+                    py - 2.4,
+                    diameter,
+                    dot_gap,
+                    key=f"{parent.get('id')}-ellipsis-{row}",
+                )
+                dots.set("data-line-id", f"{parent.get('id')}-branch-{row}")
+            else:
+                text(
+                    parent,
+                    px + dx,
+                    py,
+                    key,
+                    font,
+                    fill=cfg["directory_color"] if key.endswith("/") else "#161616",
+                )
             if below:
                 row = visit(
                     below, depth + 1, row, parents if final else (*parents, depth)
@@ -166,7 +182,9 @@ def build_bids_tree(style):
         line_height = (
             TREE["line_height"] if key == "raw-recordings" else TREE["left_line_height"]
         )
-        last = draw_tree(group, x, y + 17, label, children, line_height=line_height)
+        last = draw_tree(
+            group, x, y + 17, label, children, style=style, line_height=line_height
+        )
         if y + 17 + last * line_height > 428:
             raise ValueError(f"Figure 5{letter} exceeds the drawing height.")
     return fig
