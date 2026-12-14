@@ -16,6 +16,7 @@ TREE = {
     "line_width": 0.85,
     "line_color": "#161616",
     "depth_step": 11,
+    "label_gap": 3,
     "font_size": 8.2,
     "directory_color": "#23638f",
 }
@@ -148,28 +149,32 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
     for row, depth, key in rows:
         py = y + row * dy
         px = x + depth * dx + 2
+        label_x = px + dx
         path(
             parent,
-            f"M{px},{py - 2.4} h{dx - 3}",
+            f"M{px},{py - 2.4} h{dx - cfg['label_gap']}",
             width=cfg["line_width"],
             stroke=cfg["line_color"],
             linecap="butt",
             id=f"{parent.get('id')}-branch-{row}",
         )
         if key == "…":
+            # Directory continuations start where an ordinary entry's text starts;
+            # the leading gap is the label indent, not the axis-break dot spacing.
             dots = draw_ellipsis(
                 parent,
-                px + dx - 3 + half_width,
+                label_x + half_width - dot_gap,
                 py - 2.4,
                 diameter,
                 dot_gap,
                 key=f"{parent.get('id')}-ellipsis-{row}",
             )
             dots.set("data-line-id", f"{parent.get('id')}-branch-{row}")
+            dots.set("data-line-label-gap", str(cfg["label_gap"]))
         else:
             text(
                 parent,
-                px + dx,
+                label_x,
                 py,
                 key,
                 font,
