@@ -15,31 +15,23 @@
   ],
   "windows_ms": [
     [
-      100,
-      200
+      0,
+      500
     ],
     [
-      200,
-      300
-    ],
-    [
-      900,
+      500,
       1000
     ],
     [
       1000,
-      1100
+      1500
     ],
     [
-      1800,
-      1900
-    ],
-    [
-      1900,
+      1500,
       2000
     ]
   ],
-  "overall_window_id": 7,
+  "overall_window_id": 5,
   "cohorts": {
     "MEG": 30,
     "EEG": 28
@@ -52,11 +44,78 @@
     "median_includes_all_pairs": true
   },
   "inputs": {
-    "snr-maps.tsv": "e63e465f7b0294ff0d183eb947919032ee5b8b6ebb37180df10bf19772f8bc86",
+    "snr-maps.tsv": "79724c103eafd1f2f61e29a35830b3b42e3b04daa177d2f6e05cec4af77b1995",
     "head-motion.csv": "46ec9e576b6b3a5e9ed69a31ede3bbce61e2447789a4fc0787b26e41696a5d9b",
     "snr-by-sensor.tsv": "a4d85424b297a9007f3e49b6f4a0b1a9c93d9dee84fa25a21fe2f6b8ab32bdb8",
     "accuracy.csv": "c967cd5ec896af36c3c38427b17d545b2e006140b43e9fb4a0ddec983764d02f",
     "sensor-layouts.tsv": "890726f02765a48994647b601964da37e7cb0c033242de9e130d6026d5144af9"
   },
-  "source": "HAD-MEEG Scientific Data revision analysis; released epochs retain baseline z normalization."
+  "source": "HAD-MEEG Scientific Data revision analysis; released epochs retain baseline z normalization.",
+  "map_calculation": {
+    "both_window_endpoints_included": true,
+    "samples_per_500_ms_window": 126,
+    "overall_samples": 501,
+    "additional_preprocessing": "None",
+    "source_evokeds_sha256": {
+      "sub-01_eeg-ave.fif": "d6e97f0b2aa470dc069387408f38686e0a66405cfc7a2a4cd9851a60426e51bd",
+      "sub-02_eeg-ave.fif": "06dd03409f83e4643ba00184b11fcb8d7899770eb3a0cc28a2cfe6342061c6f8",
+      "sub-03_eeg-ave.fif": "4d307a9578b349e9469940703456decac102944fea99ac50b9dd22f1800050fb",
+      "sub-04_eeg-ave.fif": "e239560bc222cef810a50f4e71b4bef85cda6980a2222a252c6e065a649d45f8",
+      "sub-06_eeg-ave.fif": "51178347ba99852940edd9dadca07c8cf3c88459e8fc0fbaa93a50418a6463da",
+      "sub-07_eeg-ave.fif": "00775c1b763fb6e76736ac93e4b4ffc1c42f069e5a4b464bc2a8248b53ab1242",
+      "sub-08_eeg-ave.fif": "ac947898d6733d0747a2e54c0721ca454dfb8bf71769eb03b126e41010781707",
+      "sub-09_eeg-ave.fif": "425a0711f52b9adc7c04f89da26cc48ae328eb32d47e49040faa0e8b9274f45d",
+      "sub-10_eeg-ave.fif": "6753564656f09bd5ce4ab85aba7e3267d1e9164dd49872bf84fdcb86ff3ba8b5",
+      "sub-11_eeg-ave.fif": "40ce05bc1fef17e24c53975110b791c59b487901ccdc4737c7e69b01474bf4bf",
+      "sub-12_eeg-ave.fif": "d82fdbb1ba5989359e93411fc74f114a1e7bc7591d2dd14e59503fb32354150a",
+      "sub-13_eeg-ave.fif": "b41e1a11d7253cc7f201c2f3036be8d5ee4eb4d6903453362615bd9fc918b620",
+      "sub-14_eeg-ave.fif": "9a9f730b8fef026c2bf0051acd3d4cf1c6c7ba2605350fe2f944c85b939e95fe",
+      "sub-15_eeg-ave.fif": "a1c3f0963a74f5ae1d0841532f44eb4533b8eb4f5612dc60ec9bf60f3ab63976",
+      "sub-16_eeg-ave.fif": "e24ba4dd3b82812ac5ae28594890612a618da9fa996ec9e861909247c1014987",
+      "sub-18_eeg-ave.fif": "edb51b54ca55a1c14c7f50e59d0e5f5340112a8a2c2953dddea773c516569e0d",
+      "sub-19_eeg-ave.fif": "a0c11b1fe1c7e0e1e245b70e44be96d5687a14d43a84c312936acc1adb71b3fe",
+      "sub-20_eeg-ave.fif": "b37a46d6fb8e2756b7c5c3e3d02b3b7d25642af4b28cb140a6ba9e6078486dea",
+      "sub-21_eeg-ave.fif": "09b963115701b3ad70ea5f407e5870d291728bf9e51a55f6d8f148f5f8c5f565",
+      "sub-22_eeg-ave.fif": "2912a470548ea8ec7c5695d7914dd9ba0d9623849e96b311146edcd658c0b0ae",
+      "sub-23_eeg-ave.fif": "1e55da6144caaafcd0b59def284b09287f3b3d07206696aa0a09b1828bb80b7f",
+      "sub-24_eeg-ave.fif": "8aec3a3fa18598c43c232b43e1e3fd144bfef710fcebfca748030e5f279b6871",
+      "sub-26_eeg-ave.fif": "88fe8c2f2b0a95ed7fbcd90eb697f6af8c62493c818959c396c6c60074588839",
+      "sub-27_eeg-ave.fif": "9366c25e206e01cff5585e11ed97cd4d81692f824178de49724dd86f964a4952",
+      "sub-28_eeg-ave.fif": "d036f0e36c30d7af249eb5a0093dfea3c737d5530778fe674ccb3d2fad6c082f",
+      "sub-29_eeg-ave.fif": "0981b42e32568f137f2c9bfed1b72a7e0da2eb1aa8dd19db26abc85a71ba45b7",
+      "sub-30_eeg-ave.fif": "406104f397ec408fea7fc1c6c185cc90298e83e7b1d58a73c9de2530dfc7fa51",
+      "sub-31_eeg-ave.fif": "04351cc0e7b7f9c84ad1a560f49c654ff11ff72df13ecc7a87d627114ef55009",
+      "sub-01_meg-ave.fif": "94a231b22796adc625a2ac80f18eacb1a35154f666a63713b41b49ca8fc7ddce",
+      "sub-02_meg-ave.fif": "cb438183ffc63df57ac257409c5759e09c0bf4ad1b42d89aaa4364b20784c4ef",
+      "sub-03_meg-ave.fif": "79235eb4c9cd478eba7d26778195ec91f6dba03a24931e02be2f1798f3afac55",
+      "sub-04_meg-ave.fif": "88d6317a69073874054cbdecef52b9861ec3c27877ade157d7c1af6c81182a33",
+      "sub-05_meg-ave.fif": "c9cf05a9c1983cf12f3216f656d6ed6ec3e5f11e55922ae94d844b4f74c6c868",
+      "sub-06_meg-ave.fif": "8e2fa909efd008997a04b4e3dbb49af6ae621f9a5f05ee9d0f0eb99360b5909c",
+      "sub-07_meg-ave.fif": "97941a68bd62edf858bf39918cf91a15b812bfb124c8960d7c5654bc4b48435d",
+      "sub-08_meg-ave.fif": "9748325e6d2a3d2a253c9ea97d2951c068164aa4c667a435149e9fbfff42ca95",
+      "sub-09_meg-ave.fif": "d119c127c78b6f0a35ad8728f4c1d9050fc67873323c07bf5e5143cce2ae413a",
+      "sub-10_meg-ave.fif": "cd8d3a05a23637dd4daf9428ba53dfbdf59a60ca4ebded97a7aa44094094fade",
+      "sub-11_meg-ave.fif": "a62ae4e5096e27a89f8b865101d048b215867321b83025bb6073f7f9a8615b80",
+      "sub-12_meg-ave.fif": "9b11e083d2a78d24fe6577b4d19aad69ae4b19c4b2568dcf2ad86fee52aed43b",
+      "sub-13_meg-ave.fif": "60bf11f91dc6ffa234f269b95f4a727079b34994b1d7416887c9f125e733345c",
+      "sub-14_meg-ave.fif": "4439b02c6aa795ac4b0c9301eefc314fab848a89dffd7d13042333292bd7772e",
+      "sub-15_meg-ave.fif": "49f3f6795cf2654e5e13b6601fd8029da51b6f0ea2f1a63b7c56b671b7c98091",
+      "sub-16_meg-ave.fif": "549b20cacbad2dd2ea1b7181b9d331fef01f30194d05dffb9cec8abe57abd437",
+      "sub-17_meg-ave.fif": "94743f79d0e2d43ee35d31807361b23212daaa893df7f5d311780f330d0f92c7",
+      "sub-18_meg-ave.fif": "9ec41205c725ebbb18a6b8e20361a0903597e936d97ab36ae4e271b87e21a845",
+      "sub-19_meg-ave.fif": "9645753785b63863ecc6b9b2b70f66e1b6b1356dfedc58ba3b185f35417b9a7d",
+      "sub-20_meg-ave.fif": "8d7b373c880424f5de8cec748d7701ae58369030a837fb7e3ac0298fbb868eda",
+      "sub-21_meg-ave.fif": "48dad0bec0c1ea7378052a0cb6c1e6f6987ec5cf83dca360904381860e6d7614",
+      "sub-22_meg-ave.fif": "be641fdff754c64aa6d98680eac60c5b42292e69b10d27569ab4fa2a99402886",
+      "sub-23_meg-ave.fif": "3205b27a0783db993e05bc4e0465ecc70bda541cc4509f6bc132796edc4b4ded",
+      "sub-24_meg-ave.fif": "3da922d7f657fec3ebe81e823e83ef6cd92aff03da226465b6df12e6bb76d706",
+      "sub-25_meg-ave.fif": "d9797f9950af6dee0544f3617b7dd45ff40212f3cbf4554018d07febac294eba",
+      "sub-26_meg-ave.fif": "bfdc78bee08fb35fc77d299cb8570aa459bb7870855cfdfa6516ab49e9c669ed",
+      "sub-27_meg-ave.fif": "64067fc9f00ca08f30602341cb92f16b7a6c2a90ddefc0675e9b8b73eb41f06f",
+      "sub-28_meg-ave.fif": "49d59fce485cd6eed5fd32b3189925246a3a021c8e2a2946e5857dbb6c72f1e2",
+      "sub-29_meg-ave.fif": "2167f8a17313e96e34d7bec2fa92cb325840b86314267ac5343faca4543a4433",
+      "sub-30_meg-ave.fif": "23ccf0ca5d7cc42f901e77d010a3ece89300a20b8dc78586a8f9879f2f9aa036"
+    },
+    "overall_max_abs_reference_error_db": 5.000089231543825e-11
+  }
 }

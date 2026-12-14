@@ -130,7 +130,11 @@ def _load_tables(directory, style):
             raise ValueError(
                 f"Figure 6 source checksum differs: {directory / name}; update its manifest with recomputed inputs."
             )
-    if metadata["windows_ms"] != style["windows_ms"]:
+    if (
+        metadata["windows_ms"] != style["windows_ms"]
+        or metadata["overall_ms"] != style["overall_ms"]
+        or metadata["overall_window_id"] != len(style["windows_ms"]) + 1
+    ):
         raise ValueError(
             "Figure 6 windows in the style must match the SNR analysis tables."
         )
@@ -143,9 +147,10 @@ def _load_tables(directory, style):
         len(accuracy) == 464
         and len(head) == 210
         and len(scores) == 9870
-        and len(maps) == 2331
+        and len(maps) == len(coords) * (len(style["windows_ms"]) + 1)
         and len(coords) == 333
     )
+    assert not maps.duplicated(["modality", "window_id", "sensor"]).any()
     expected = {"MEG": set(range(1, 31)), "EEG": set(range(1, 32)) - {5, 17, 25}}
     for modality, subjects in expected.items():
         assert set(scores.loc[scores.modality.eq(modality), "subject"]) == subjects
@@ -434,7 +439,8 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     SIZES = style["typography"]
     WINDOWS_MS = [tuple(window) for window in style["windows_ms"]]
     N_WINDOWS = len(WINDOWS_MS)
-    WINDOW_LABELS = ["Overall"] + [f"{start}–{end}" for start, end in WINDOWS_MS]
+    OVERALL_LABEL = "–".join(str(value) for value in style["overall_ms"])
+    WINDOW_LABELS = [OVERALL_LABEL] + [f"{start}–{end}" for start, end in WINDOWS_MS]
     WINDOW_ORDER = [N_WINDOWS + 1] + list(range(1, N_WINDOWS + 1))
     CMAP = style["cmap"]
     cmap = _topomap_cmap(style)
@@ -518,7 +524,7 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
             length=2,
             pad=style["layout"]["y_tick_gap_mm"] * 72 / 25.4 - 2,
         )
-    # One categorical coordinate system includes Overall and both modalities.
+    # One categorical coordinate system includes the full window and both modalities.
     # Its left/right bounds and axis-title centers match the participant plot.
     axis_y = style["time_axis_y_mm"]
     time_left_mm = left_mm + column_width + overall_gap
@@ -679,8 +685,10 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
         map_x = fig.transSubfigure.transform((center / WIDTH, 0))[0]
         assert abs(tick_x - map_x) < 1e-6
     assert axis_segments[0][0] == left_mm and axis_segments[-1][1] == plot_right
-    assert len(gap_centers) == 2
-    assert time_labels[0].get_text() == "Overall"
+    assert len(gap_centers) == sum(
+        first[1] != second[0] for first, second in zip(WINDOWS_MS, WINDOWS_MS[1:])
+    )
+    assert time_labels[0].get_text() == OVERALL_LABEL
     participant_axis = violin_panel.axes[0]
     np.testing.assert_allclose(
         [time_ax.bbox.x0, time_ax.bbox.x1],
@@ -711,7 +719,7 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
         for edge in (first[1], second[0])
     ]:
         assert not np.isclose(edge, column_centers).any()
-    assert len(axis_lines) == 4
+    assert len(axis_lines) == len(gap_centers) + 2
     assert all(not (start <= separator_x <= end) for start, end in axis_segments)
     assert len(maps) == 2 * (N_WINDOWS + 1)
     for mod, image in maps:
