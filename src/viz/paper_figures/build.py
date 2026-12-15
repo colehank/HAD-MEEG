@@ -108,31 +108,42 @@ def build_svg(name, style, generated, *, standalone_panels=False):
     normalize_typography(root, name, style, style["typography"])
     align_svg_y_axes(root, style)
     pack_panels(root, name, style)
+    fit_to_ink(root, style["layout"]["export_margin_mm"], keep_width=True)
     return root
 
 
-def extract_panel(root, key):
-    """Export a panel at its assembled size, with its letter and a small margin."""
-    keys = (key, f"letter-{key}")
-    left, top, right, bottom = ink_bounds(root, keys)
-    output = select_svg_elements(root, keys)
+def fit_to_ink(root, margin, *, keep_width):
+    """Fit the SVG viewport to visible marks, preserving the drawing's aspect ratio."""
     width = float(root.get("width").removesuffix("mm"))
-    height = float(root.get("height").removesuffix("mm"))
-    x, y, drawing_width, _ = map(float, root.get("viewBox").split())
-    scale = drawing_width / width
-    margin = 2
-    left, top = max(0, left - margin), max(0, top - margin)
-    right, bottom = min(width, right + margin), min(height, bottom + margin)
-    panel_width, panel_height = right - left, bottom - top
+    if not 0 <= 2 * margin < width:
+        raise ValueError(
+            "export_margin_mm must be non-negative and less than half the width."
+        )
+    x, y, view_width, _ = map(float, root.get("viewBox").split())
+    units = view_width / width
+    # Measure after layout, including all text and strokes, at 0.05 mm per pixel.
+    left, top, right, bottom = ink_bounds(root, dpi=508)
+    ink_width = right - left
+    # Standalone panels inherit the main figure's scale instead of filling A4 again.
+    scale = (width - 2 * margin) / ink_width if keep_width else 1.0
+    width_mm = width if keep_width else ink_width + 2 * margin
+    height_mm = (bottom - top) * scale + 2 * margin
+    pad = margin / scale
     bounds = (
-        x + left * scale,
-        y + top * scale,
-        panel_width * scale,
-        panel_height * scale,
+        x + (left - pad) * units,
+        y + (top - pad) * units,
+        width_mm * units / scale,
+        height_mm * units / scale,
     )
-    output.set("viewBox", " ".join(f"{number:.8g}" for number in bounds))
-    output.set("width", f"{panel_width:.8g}mm")
-    output.set("height", f"{panel_height:.8g}mm")
+    root.set("viewBox", " ".join(f"{n:.12g}" for n in bounds))
+    root.set("width", f"{width_mm:.12g}mm")
+    root.set("height", f"{height_mm:.12g}mm")
+
+
+def extract_panel(root, key, margin):
+    """Keep the panel and its letter at the scale used in the full figure."""
+    output = select_svg_elements(root, (key, f"letter-{key}"))
+    fit_to_ink(output, margin, keep_width=False)
     return output
 
 
@@ -159,15 +170,9 @@ def combine_pdfs(directory):
     with pymupdf.open() as merged:
         for name in FIGURES:
             with pymupdf.open(directory / name / f"{name}.pdf") as source:
-                box = source[0].rect
-                if box.width > width + 0.01:
-                    raise ValueError(f"{name} exceeds the 297-mm figure width.")
-                page_height = max(height, box.height)
-                x, y = (width - box.width) / 2, (page_height - box.height) / 2
-                page = merged.new_page(width=width, height=page_height)
-                page.show_pdf_page(
-                    pymupdf.Rect(x, y, x + box.width, y + box.height), source, 0
-                )
+                # The preview fits tall figures on A4 without changing their exports.
+                page = merged.new_page(width=width, height=height)
+                page.show_pdf_page(page.rect, source, 0, keep_proportion=True)
         merged.set_toc([[1, f"Figure {i}", i] for i, _ in enumerate(FIGURES, 1)])
         merged.set_metadata({"title": "HAD-MEEG Figures"})
         merged.save(directory / COMBINED_PDF, garbage=4, deflate=True)
@@ -230,7 +235,9 @@ def make_figures(
             for index, key in enumerate(PANELS.get(name, ())):
                 letter = ascii_lowercase[index]
                 export_svg(
-                    extract_panel(panel_source, key),
+                    extract_panel(
+                        panel_source, key, style["layout"]["export_margin_mm"]
+                    ),
                     directory / f"{name}-{letter}",
                     dpi,
                     tiff_dpi=tiff_dpi,

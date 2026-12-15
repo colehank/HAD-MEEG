@@ -152,19 +152,24 @@ def select_svg_elements(root, identifiers):
     return clone
 
 
-def ink_mask(root, identifiers):
-    with svg_pdf(select_svg_elements(root, identifiers)) as pdf:
-        pixels = pdf[0].get_pixmap(dpi=BOUNDS_DPI, alpha=True)
+def ink_mask(root, identifiers=None, *, dpi=BOUNDS_DPI):
+    if identifiers is not None:
+        root = select_svg_elements(root, identifiers)
+    with svg_pdf(root) as pdf:
+        pixels = pdf[0].get_pixmap(dpi=dpi, alpha=True)
         image = Image.frombytes("RGBA", (pixels.width, pixels.height), pixels.samples)
     return image.getchannel("A")
 
 
-def mask_bounds(mask):
-    return tuple(coordinate * MM_PER_PIXEL for coordinate in mask.getbbox())
+def mask_bounds(mask, *, dpi=BOUNDS_DPI):
+    bounds = mask.getbbox()
+    if bounds is None:
+        raise ValueError("Cannot measure an empty drawing.")
+    return tuple(coordinate * (25.4 / dpi) for coordinate in bounds)
 
 
-def ink_bounds(root, identifiers):
-    return mask_bounds(ink_mask(root, identifiers))
+def ink_bounds(root, identifiers=None, *, dpi=BOUNDS_DPI):
+    return mask_bounds(ink_mask(root, identifiers, dpi=dpi), dpi=dpi)
 
 
 def translate_panel(root, identifiers, dx, dy, width):
@@ -378,12 +383,7 @@ def space_workflow_legend(root, style):
 
 def trim_vertical_margins(root, style):
     """Set the native diagrams' outer top/bottom margins without scaling text."""
-    with svg_pdf(root) as pdf:
-        pix = pdf[0].get_pixmap(dpi=BOUNDS_DPI, alpha=True)
-        mask = Image.frombytes("RGBA", (pix.width, pix.height), pix.samples).getchannel(
-            "A"
-        )
-    _, top, _, bottom = mask_bounds(mask)
+    _, top, _, bottom = ink_bounds(root)
     x, y, width, _ = map(float, root.get("viewBox").split())
     edge = style["layout"]["edge_mm"]
     units_per_mm = width / style["width_mm"]

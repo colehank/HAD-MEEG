@@ -6,7 +6,7 @@ width_mm = 297
 png_dpi = 330
 tiff_dpi = 600
 
-# Physical sizes, in pt, measured after placement on the final page.
+# Sizes in pt on the working canvas before the final proportional fit.
 [typography]
 panel = 18
 heading = 15.5
@@ -23,6 +23,9 @@ taxonomy_title = 28
 superscript = 8.5
 
 [layout]
+# Final white space on each side of the exported figure or panel.
+export_margin_mm = 0.5
+# Internal spacing on the working canvas.
 panel_gap_mm = 6
 edge_mm = 3
 content_edge_mm = 7

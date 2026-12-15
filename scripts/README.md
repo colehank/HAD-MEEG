@@ -24,6 +24,10 @@ To export the manuscript figures, install `librsvg` so that `rsvg-convert` is on
 uv run scripts/make_figures.py
 ```
 
+Each main figure is fitted proportionally to 297 mm wide with automatic height and 0.5 mm margins. The SVG, vector PDF, transparent PNG (330 dpi) and RGB TIFF (600 dpi, lossless LZW, 7016 pixels wide) share this layout. Separate panels retain their assembled scale. The combined PDF fits each figure on one landscape A4 page, reducing tall figures only in this preview.
+
+Set `[layout].export_margin_mm` in `resources/paper_figures/figure_style.toml` to change the final margins. The layout spacing and typography are applied before fitting. Run the full build to refresh the combined PDF after a layout change.
+
 The full build writes figures and panels, including TIFF exports, to `results/figs/figN/` and combines the figures in `results/figs/all_figs.pdf`. Use `--figures fig2 fig5` to export selected figures.
 
 Figure 6 uses the compact plotting tables in `resources/paper_figures/quality-data/`, so redrawing it does not require loading M/EEG recordings. Use `--quality-data-dir` to supply recomputed tables in the same format. Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps for 0–2000 ms and four consecutive 500-ms windows, with a shared color scale within each modality. Their layout, colormap, fonts and export settings are controlled by `resources/paper_figures/figure_style.toml`.
