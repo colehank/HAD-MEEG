@@ -1,4 +1,4 @@
-"""Figure 7 – ROI and RDM assets with vector time courses from the archived values."""
+"""Figure 8 – Correlation-based dissimilarities and archived fusion time courses."""
 
 import base64
 import csv
@@ -10,12 +10,14 @@ import matplotlib as mpl
 import numpy as np
 from PIL import Image
 
-from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
+from src.config import RESOURCES_ROOT
+from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS
+
+from .ellipsis import draw_ellipsis, ellipsis_dimensions
 from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
 
 EARLY = "#5e9dc3"
 LATERAL = "#f5a64c"
-RDM_TIMES_MS = (250, 500, 750)
 RSA = {
     "line_width": 1.3,
     "axis_width": 0.8,
@@ -48,16 +50,13 @@ def draw_rois(fig):
                 id=f"{view}-{side}",
                 **orientation,
             )
-    for name, color, x in (("Early", EARLY, 154), ("Lateral", LATERAL, 229)):
-        image(
-            group,
-            assets / f"rdm-{name.lower()}.png",
-            x,
-            34,
-            68,
-            68,
-            id=f"{name.lower()}-rdm",
-        )
+    with np.load(RESOURCES_ROOT / "fmri-rdms.npz") as fmri:
+        matrices = {roi: fmri[roi] for roi in ("EV", "LS")}
+    for name, roi, color, x in (
+        ("Early", "EV", EARLY, 154),
+        ("Lateral", "LS", LATERAL, 229),
+    ):
+        rdm_texture(group, matrices[roi], x, 34, 68, key=f"{name.lower()}-rdm")
         element(group, "rect", x=x + 40, y=42, width=25, height=7, fill=color)
         text(
             group,
@@ -86,7 +85,8 @@ def draw_rois(fig):
     ):
         element(gradient, "stop", offset=index / 10, stop_color=color)
     element(group, "rect", x=155, y=120, width=140, height=4, fill="url(#rdm-colors)")
-    for x, label in ((149, "−1"), (301, "1")):
+    for x, limit in zip((149, 301), RDM_LIMITS, strict=True):
+        label = str(limit).replace("-", "−")
         text(group, x, 125, label, 7.5, anchor="middle", role="tick")
     text(
         group,
@@ -99,36 +99,40 @@ def draw_rois(fig):
     )
 
 
-def rdm_axis_path(centres, y, *, gap):
-    """Leave space for ellipses between the horizontal time-axis segments."""
-    return " ".join(
-        f"M{left + gap:.8g},{y:.8g} H{right - gap:.8g}"
-        for left, right in zip(centres, centres[1:])
+def rdm_axis_path(left, right, y):
+    """The example times share one unbroken axis between two ellipses."""
+    return f"M{left.get('data-right')},{y} H{right.get('data-left')}"
+
+
+def rdm_texture(parent, matrix, x, y, side, *, key=None, clip=None):
+    """Draw fMRI and M/EEG with the same negative-Pearson scale."""
+    if matrix.shape != (180, 180):
+        raise ValueError("Expected 180 action categories.")
+    lower = np.tri(len(matrix), k=-1, dtype=bool)
+    values = matrix[lower]
+    if not np.isfinite(values).all() or np.max(np.abs(values)) > 1 + 1e-12:
+        raise ValueError("Expected finite off-diagonal −r values in [−1, 1].")
+    rgba = mpl.colormaps["RdBu_r"](
+        mpl.colors.Normalize(*RDM_LIMITS)(matrix), bytes=True
     )
-
-
-def rdm_texture(parent, matrix, x, y, side, clip):
-    """Embed a borderless lower-triangular RDM without changing its values."""
-    assert matrix.shape == (180, 180)
-    lower = np.tril(np.ones(matrix.shape, dtype=bool), k=-1)
-    if not np.isfinite(matrix[lower]).all():
-        raise ValueError("RDM contains nonfinite off-diagonal values.")
-    rgba = mpl.colormaps["RdBu_r"](mpl.colors.Normalize(-1, 1)(matrix), bytes=True)
-    rgba[~lower, 3] = 0
-    # Preserve sharp category cells when the texture is scaled for export.
-    rgba = np.repeat(np.repeat(rgba, 6, axis=0), 6, axis=1)
+    rgba[~lower] = (255, 255, 255, 0)
+    # Retain the original fMRI panel's 30 px border. The rotated M/EEG
+    # triangles meet along the diagonal and need no padding.
+    pixels, padding = (1080, 0) if clip else (924, 30)
+    cells = Image.fromarray(rgba).resize((pixels, pixels), Image.Resampling.NEAREST)
+    if padding:
+        frame = Image.new("RGBA", (pixels + 2 * padding,) * 2, (255, 255, 255, 0))
+        frame.paste(cells, (padding, padding))
+        cells = frame
     data = BytesIO()
-    Image.fromarray(rgba).save(data, format="PNG")
+    cells.save(data, format="PNG")
     node = element(
-        parent,
-        "image",
-        x=x,
-        y=y,
-        width=side,
-        height=side,
-        preserveAspectRatio="none",
-        clip_path=clip,
+        parent, "image", x=x, y=y, width=side, height=side, preserveAspectRatio="none"
     )
+    if clip:
+        node.set("clip-path", clip)
+    if key:
+        node.set("id", key)
     node.set(
         f"{{{XLINK}}}href",
         "data:image/png;base64," + base64.b64encode(data.getvalue()).decode("ascii"),
@@ -142,11 +146,10 @@ def draw_rdm_examples(fig, style):
             raise ValueError("Archived RDM times do not match the example labels.")
         matrices = {modality: archive[modality] for modality in ("meg", "eeg")}
     axis_y = 257
-    omitted = (20, 109.5, 208.5, 298)
+    omitted = (20, 298)
     diameter, dot_gap = ellipsis_dimensions(
         style, style["width_mm"] / 650, RSA["axis_width"]
     )
-    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):
         example = element(group, "g", id=f"rdm-example-{number + 1}")
@@ -170,7 +173,7 @@ def draw_rdm_examples(fig, style):
                 -k,
                 -k,
                 side,
-                f"url(#triangle-{time})",
+                clip=f"url(#triangle-{time})",
             )
         text(
             example,
@@ -183,11 +186,13 @@ def draw_rdm_examples(fig, style):
             id=f"rdm-time-label-{number + 1}",
         )
         path(example, f"M{x},{axis_y} v3.5", width=RSA["axis_width"])
-    for number, x in enumerate(omitted):
+    ends = [
         draw_ellipsis(group, x, axis_y, diameter, dot_gap, key=f"rdm-ellipsis-{number}")
+        for number, x in enumerate(omitted)
+    ]
     path(
         group,
-        rdm_axis_path(omitted, axis_y, gap=half_width),
+        rdm_axis_path(*ends, axis_y),
         width=RSA["axis_width"],
         id="rdm-example-x-axis",
         data_axis_y=axis_y,

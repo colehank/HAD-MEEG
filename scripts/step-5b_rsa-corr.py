@@ -56,8 +56,8 @@ def fusion(
     corr_method: str = "spearman",
     sig_method: str = "bootstrap",
     n_jobs: int = 1,
-    n_iter: int = 1000,
-    alpha: float = 0.05,
+    n_iter: int = N_ITER,
+    alpha: float = ALPHA,
     input_type: str = "one2n",
 ):
     rsa = RSA(
@@ -83,72 +83,29 @@ if __name__ == "__main__":
 
     classorder = fmri_rdms["order"]
 
-    results = {}
-    for roi in ROIS:
-        results[roi] = {}
-        rdm = fmri_rdms[roi]  # nclass x nclass
-        for soi in SOIS:
-            logger.info(f"Processing ROI: {roi}, SOI: {soi}")
-            meg_feat = get_class_feature(
-                mevo, classorder, soi=soi
-            )  # nclass x nchan x ntime
-            eeg_feat = get_class_feature(
-                eevo, classorder, soi=soi
-            )  # nclass x nchan x ntime
-            meg_rdms = TimeRDM.compute(
-                meg_feat, metric="correlation", normalize=True
-            )  # ntime x nclass x nclass
-            eeg_rdms = TimeRDM.compute(
-                eeg_feat, metric="correlation", normalize=True
-            )  # ntime x nclass x nclass
-            meg_corr, meg_sig = fusion(
-                space_rdm=rdm,
-                time_rdms=meg_rdms,
-                n_jobs=10,
-                n_iter=N_ITER,
-                alpha=ALPHA,
-            )
-            eeg_corr, eeg_sig = fusion(
-                space_rdm=rdm,
-                time_rdms=eeg_rdms,
-                n_jobs=10,
-                n_iter=N_ITER,
-                alpha=ALPHA,
-            )
+    # Use the same −r matrices for every fMRI ROI and for MEG–EEG fusion.
+    # The bundled fMRI RDMs are already expressed as −r.
+    results = {roi: {} for roi in ROIS}
+    for soi in SOIS:
+        logger.info(f"Processing sensors: {soi}")
+        meg_rdms = TimeRDM.compute(get_class_feature(mevo, classorder, soi))
+        eeg_rdms = TimeRDM.compute(get_class_feature(eevo, classorder, soi))
+        for roi in ROIS:
+            rdm = fmri_rdms[roi]
+            meg_corr, meg_sig = fusion(rdm, meg_rdms, n_jobs=10)
+            eeg_corr, eeg_sig = fusion(rdm, eeg_rdms, n_jobs=10)
             results[roi][soi] = {
                 "meg_corr": meg_corr,
                 "meg_sig": meg_sig,
                 "eeg_corr": eeg_corr,
                 "eeg_sig": eeg_sig,
             }
+        if soi == "all":
+            meg_eeg_corr, meg_eeg_sig = fusion(
+                meg_rdms, eeg_rdms, input_type="n2n", n_jobs=10
+            )
+            results["MEG vs. EEG"] = {
+                "meg_eeg_corr": meg_eeg_corr,
+                "meg_eeg_sig": meg_eeg_sig,
+            }
     dump(results, SAVE_DIR / "results.pkl")
-    # %%
-    results = load(SAVE_DIR / "results.pkl")
-    for soi in SOIS:
-        logger.info(f"Processing MEG-vs-EEG fusion for SOI: {soi}")
-        meg_feat = get_class_feature(
-            mevo, classorder, soi=soi
-        )  # nclass x nchan x ntime
-        eeg_feat = get_class_feature(
-            eevo, classorder, soi=soi
-        )  # nclass x nchan x ntime
-        meg_rdms = TimeRDM.compute(
-            meg_feat, metric="correlation", normalize=True
-        )  # ntime x nclass x nclass
-        eeg_rdms = TimeRDM.compute(
-            eeg_feat, metric="correlation", normalize=True
-        )  # ntime x nclass x nclass
-        meg_eeg_corr, meg_eeg_sig = fusion(
-            space_rdm=meg_rdms,
-            time_rdms=eeg_rdms,
-            input_type="n2n",
-            n_jobs=10,
-            n_iter=N_ITER,
-            alpha=ALPHA,
-        )
-        results["MEG vs. EEG"] = {
-            "meg_eeg_corr": meg_eeg_corr,
-            "meg_eeg_sig": meg_eeg_sig,
-        }
-    dump(results, SAVE_DIR / "results.pkl")
-# %%

@@ -44,8 +44,8 @@ ellipsis_gap_mm = 0.5
 channel_label_halo_alpha = 0.8
 channel_label_halo_width_pt = 1.7
 
-# Figure 6c shows participant SNR distributions; Figure 6d shows sensor maps.
-[fig6]
+# Shared participant-axis layout for Figures 6 and 7.
+[quality]
 row_height_mm = 79.756
 snr_upper_db = 42
 snr_ticks_db = [0, 20, 42]

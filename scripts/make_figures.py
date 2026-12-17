@@ -17,7 +17,7 @@ def main():
         nargs="+",
         choices=FIGURES,
         default=FIGURES,
-        help="Render only these figures. The default renders all seven and all_figs.pdf.",
+        help="Render only these figures. The default renders all eight and all_figs.pdf.",
     )
     parser.add_argument("--bids-root", type=Path, help="Override MEEG_BIDS_ROOT.")
     parser.add_argument(
@@ -31,7 +31,7 @@ def main():
     parser.add_argument(
         "--quality-data-dir",
         type=Path,
-        help="Override the compact Figure 6 plotting tables; defaults to the bundled paper inputs.",
+        help="Override the compact plotting tables for Figures 6 and 7; defaults to the bundled paper inputs.",
     )
     args = parser.parse_args()
     if shutil.which("rsvg-convert") is None:

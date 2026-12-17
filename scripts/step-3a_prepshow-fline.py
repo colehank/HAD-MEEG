@@ -17,7 +17,7 @@ from mne.io import BaseRaw
 from mne_bids import read_raw_bids
 from loguru import logger
 from src import DataConfig, PlotConfig
-from src.viz.paper_figures import PSD_EXAMPLE, example_recordings
+from src.viz.paper_figures import example_recordings
 
 # Configuration
 cfg_data = DataConfig()
@@ -114,7 +114,7 @@ def plot_psd_all_channels(
 # Main execution
 if __name__ == "__main__":
     # Load raw and preprocessed data
-    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data, PSD_EXAMPLE)
+    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data)
     raw_meg = read_raw_bids(meg)
     raw_eeg = read_raw_bids(eeg)
     logger.info("Loaded raw MEG and EEG data.")

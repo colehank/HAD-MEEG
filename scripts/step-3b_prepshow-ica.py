@@ -1,21 +1,32 @@
-# %%
+"""Figure 4b. Show rejected MEG components and before/after M/EEG traces."""
+
 from mne_bids import read_raw_bids
 import mne
-from mne.io import BaseRaw
 import numpy as np
+import pandas as pd
 import seaborn as sns
 from matplotlib.gridspec import GridSpec
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
 from matplotlib.patches import Circle
 from src import DataConfig, PlotConfig
-from src.viz.paper_figures import ICA_EXAMPLE, example_recordings
+from src.prep.ica import ICARunner
+from src.prep.line_noise import LineNoiseRunner
+from src.viz.paper_figures import example_recordings, meg_ica_inputs
 from src.viz.utils import get_2d_pos
 
 cfg_data = DataConfig()
 cfg_plot = PlotConfig()
-T_MIN = 50
-T_MAX = 65
+T_MIN = 275
+T_MAX = 290
+# Figure label, zero-based component index, and original annotation.
+# The ocular labels reflect a visual interpretation specific to Figure 4b.
+# Keep the published ICA annotations in the third column for validation.
+COMPONENTS = (
+    ("cardio", 17, "heart beat"),
+    ("blink", 15, "eye movement"),
+    ("saccade", 0, "eye blink"),
+)
 TOPOMAP_AXES_PT = 72
 TOPOMAP_TRACE_GAP_PT = 8
 
@@ -29,64 +40,52 @@ fm.fontManager.addfont(FONT_PATH)
 plt.rcParams["font.family"] = fm.FontProperties(fname=FONT_PATH).get_name()
 
 
-def align_raw(
-    raw: BaseRaw,
-    paras: dict[str, float],
-) -> BaseRaw:
-    raw = raw.copy().load_data()
+def load_ica_example(meg, preprocessed):
+    """Recreate the input to the published ICA without fitting a new model."""
+    model_path, labels_path, channels_path = meg_ica_inputs(meg, preprocessed)
+    ica = mne.preprocessing.read_ica(model_path)
+    labels = pd.read_csv(labels_path, sep="\t", index_col="component")
+    excluded = labels.loc[labels.status == "bad", "ic_type"]
+    if sorted(ica.exclude) != sorted(excluded.index):
+        raise ValueError(f"ICA exclusions disagree with {labels_path}")
+    for _, index, expected in COMPONENTS:
+        if excluded.get(index) != expected:
+            raise ValueError(
+                f"Expected removed IC{index:02d} ({expected}) in {labels_path}"
+            )
 
-    dtype = "meg" if "meg" in raw else "eeg" if "eeg" in raw else None
-    if dtype == "meg":
-        raw = raw.pick_types(meg="mag", ref_meg=False)
-    elif dtype == "eeg":
-        raw = raw.pick_types(eeg=True)
-
-    raw.resample(paras["sfreq"])
-    raw.filter(paras["hfreq"], paras["lfreq"])
-
-    return raw
-
-
-# %%
-def component_(ica, comp):
-    return ica.get_components()[:, comp]
-
-
-def sources_(ica, raw, comp, tlim=(20, 35)):
-    ica_ts = ica.get_sources(raw)._data
-    mean = np.mean(ica_ts, axis=1, keepdims=True)
-    std = np.std(ica_ts, axis=1, keepdims=True)
-    ica_ts = (ica_ts - mean) / std
-    time_slice = slice(*raw.time_as_index(tlim))
-    return ica_ts[comp][time_slice], raw.times[time_slice]
+    # No MEG channel was interpolated in this example. Do not silently omit
+    # interpolation if a different recording or preprocessing result is used.
+    channels = pd.read_csv(channels_path, sep="\t")
+    if channels.status_description.eq("fixed").any():
+        raise ValueError(f"Unexpected interpolated channels in {channels_path}")
+    raw = read_raw_bids(meg).pick(ica.ch_names).load_data()
+    raw.filter(0.1, 100).resample(250)
+    denoised = LineNoiseRunner(raw).run(save_deriv=False)
+    denoised.apply_gradient_compensation(3)
+    fit_input = ICARunner(denoised)._prep_raw(denoised, 1.0, 100.0, 250.0)
+    if fit_input.ch_names != ica.ch_names or fit_input.n_times != ica.n_samples_:
+        raise ValueError(f"MEG data do not match the saved ICA in {model_path}")
+    return ica, fit_input
 
 
-def extract_raw_data(raw, tlim=(20, 35), picks=None):
-    raw_copy = raw.copy().pick(picks)
-    time_slice = slice(*raw_copy.time_as_index(tlim))
-    data = raw_copy.get_data()[:, time_slice]
+def example_traces(bids, preprocessed, picks):
+    """Match the raw traces to the sampling rate and passband of the release."""
+    clean = mne.io.read_raw_fif(preprocessed).pick(picks)
+    raw = read_raw_bids(bids).pick(picks).load_data()
+    raw.resample(clean.info["sfreq"]).filter(
+        clean.info["highpass"], clean.info["lowpass"]
+    )
+    if raw.n_times != clean.n_times or raw.n_times < T_MAX * raw.info["sfreq"]:
+        raise ValueError(f"Cannot match the requested interval for {bids.basename}")
+    return extract_raw_data(raw), extract_raw_data(clean)
 
-    mean = np.mean(data, axis=1, keepdims=True)
-    std = np.std(data, axis=1, keepdims=True)
-    data = (data - mean) / std
-    times = raw_copy.times[time_slice]
 
-    return data, times
-
-
-# def get_2d_pos(epo):
-#     ch_name_picks = mne.pick_channels_regexp(
-#         epo.ch_names, regexp='M[LRZ]...')
-#     type_picks = mne.pick_types(
-#         epo.info, meg=True)
-#     picks = np.intersect1d(ch_name_picks, type_picks)
-#     intercorr_chn = [epo.ch_names[idx][:5] for idx in picks]
-#     original_meg_layout = mne.channels.find_layout(epo.info, ch_type='meg')
-#     exclude_list = [x for x in original_meg_layout.names if x[:5] not in intercorr_chn]
-#     meg_layout = mne.channels.find_layout(epo.info, ch_type='meg', exclude=exclude_list)
-#     pos = meg_layout.pos[:, :2]
-#     layout_pos = pos - pos.mean(axis=0)
-#     return layout_pos
+def extract_raw_data(raw):
+    time_slice = slice(*raw.time_as_index((T_MIN, T_MAX)))
+    data = raw.get_data()[:, time_slice]
+    data = (data - data.mean(axis=1, keepdims=True)) / data.std(axis=1, keepdims=True)
+    return data, raw.times[time_slice]
 
 
 def make_main_plot(
@@ -133,7 +132,7 @@ def make_main_plot(
         center_y = (trace.y0 + trace.y1) / 2
         ax = fig.add_axes([center_x - width / 2, center_y - height / 2, width, height])
         surface, _ = mne.viz.plot_topomap(
-            component_(ica, comp),
+            ica.get_components()[:, comp],
             sensor_positions,
             cmap="RdBu_r",
             axes=ax,
@@ -162,9 +161,16 @@ def make_main_plot(
         )
 
     # ICA sources
-    for artifact, ax in zip(arti_data.keys(), [ax4, ax5, ax6]):
-        ica_artifact = sources_(ica, raw4plot, arti_data[artifact], tlim=(T_MIN, T_MAX))
-        ax.plot(ica_artifact[1] - T_MIN, ica_artifact[0], color="black", alpha=0.7)
+    sources = ica.get_sources(raw4plot).get_data(picks=list(arti_data.values()))
+    window = slice(*raw4plot.time_as_index((T_MIN, T_MAX)))
+    for trace, ax in zip(sources, [ax4, ax5, ax6]):
+        standardized = (trace - trace.mean()) / trace.std()
+        ax.plot(
+            raw4plot.times[window] - T_MIN,
+            standardized[window],
+            color="black",
+            alpha=0.7,
+        )
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.spines["left"].set_visible(False)
@@ -243,57 +249,20 @@ def make_main_plot(
 if __name__ == "__main__":
     palette = sns.color_palette(palette="tab20", n_colors=20, desat=1)
     colors = [palette[2], palette[6], palette[4]]
-    # %% initialize data
-    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data, ICA_EXAMPLE)
-    rawMEG = read_raw_bids(meg)
-    rawEEG = read_raw_bids(eeg)
-
-    cleanMEG = mne.io.read_raw(preproc_meg)
-    cleanEEG = mne.io.read_raw(preproc_eeg)
-    # %% align MEG/EEG's sampling frequency, band pass for comparison and compute PSD
-    paras = {
-        "lfreq": cleanMEG.info["lowpass"],
-        "hfreq": cleanMEG.info["highpass"],
-        "sfreq": cleanMEG.info["sfreq"],
-    }
-    rawMEG = align_raw(rawMEG, paras)
-    rawEEG = align_raw(rawEEG, paras)
-
-    # %%
-    # To illustrate artifact components, here we extremely decompose the raw data into 100 components.
-    # This way, artifacts will be very clear, but there might be multiple same artifacts in one run.
-    # This is a controversial issue, so this approach is only for demonstrat the artifact topomap.
-    rawMEG_ = rawMEG.copy().filter(1, 100).resample(200)
-    ica = mne.preprocessing.ICA(
-        n_components=40,
-        method="infomax",
-        random_state=97,
-        fit_params=dict(extended=True),
-    )
-    ica.fit(rawMEG_)
-
-    artifacts = {
-        "cardio": 7,
-        "saccade": 0,
-        "blink": 2,
-    }
+    (meg, preproc_meg), (eeg, preproc_eeg) = example_recordings(cfg_data)
+    ica, fit_input = load_ica_example(meg, preproc_meg)
+    artifacts = {label: index for label, index, _ in COMPONENTS}
     picks_ch = ["MLF14-4504", "MRF14-4504"]
     Epicks_ch = ["Fp1", "Fp2"]
-
-    ch_indx = [rawMEG.ch_names.index(ch) for ch in picks_ch]
-    Ech_indx = [rawEEG.ch_names.index(ch) for ch in Epicks_ch]
-
-    pre_data = extract_raw_data(rawMEG, picks=ch_indx, tlim=(T_MIN, T_MAX))
-    pos_data = extract_raw_data(cleanMEG, picks=ch_indx, tlim=(T_MIN, T_MAX))
-    Epre_data = extract_raw_data(rawEEG, picks=Ech_indx, tlim=(T_MIN, T_MAX))
-    Epos_data = extract_raw_data(cleanEEG, picks=Ech_indx, tlim=(T_MIN, T_MAX))
+    pre_data, pos_data = example_traces(meg, preproc_meg, picks_ch)
+    Epre_data, Epos_data = example_traces(eeg, preproc_eeg, Epicks_ch)
 
     fig = make_main_plot(
         T_MIN,
         T_MAX,
         fontsize=FONT_SIZE,
         ica=ica,
-        raw4plot=rawMEG_,
+        raw4plot=fit_input,
         arti_data=artifacts,
         colors=colors,
         pre_data=pre_data,

@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
 
 from src.rsa import TimeRDM
+from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS, example_indices
 from src.utils import get_soi_picks
 from src.evo import EvokedSet
 from src import DataConfig, PlotConfig, RESOURCES_ROOT
@@ -54,8 +55,7 @@ CMAP = ListedColormap(
     ]
 )
 
-RDM_VMIN = -1
-RDM_VMAX = 1
+RDM_VMIN, RDM_VMAX = RDM_LIMITS
 
 # %% Helper Functions
 
@@ -104,6 +104,7 @@ def get_order(rdm: np.ndarray) -> np.ndarray:
     from scipy.cluster.hierarchy import linkage, leaves_list
     from scipy.spatial.distance import squareform
 
+    # Only hierarchical clustering needs nonnegative distances.
     rdm = 1 + rdm
     distance_matrix = squareform(rdm, checks=False)
     Z = linkage(distance_matrix, method="average")
@@ -200,9 +201,10 @@ def plot_corr(
     tuple
         (fig, ax) matplotlib figure and axes objects.
     """
-    fig = plt.figure(figsize=(6, 2), dpi=300)
     if ax is None:
-        ax = fig.add_subplot(111)
+        fig, ax = plt.subplots(figsize=(6, 2), dpi=300)
+    else:
+        fig = ax.figure
 
     # Y-axis scale configuration for different sensor picks
     pick_scale = {
@@ -320,6 +322,9 @@ def plot_corr(
         ax.set_ylim(pick_scale["all"]["ymin"], pick_scale["all"]["ymax"])
         ax.set_yticks(pick_scale["all"]["yticks"])
 
+    # Freshly computed data and confidence bands may exceed the paper's scale.
+    lower, upper = ax.get_ylim()
+    ax.set_ylim(min(lower, ax.dataLim.ymin), max(upper, ax.dataLim.ymax))
     ax.set_xlabel("Time (ms)", fontsize=FONT_SIZE)
     ax.set_ylabel("Spearman r", fontsize=FONT_SIZE)
     ax.axhline(0, color="k", linestyle="--", lw=0.8)
@@ -351,45 +356,21 @@ def plot_corr(
 # %% Load Data
 print("Loading data...")
 corrs = load(SAVE_DIR / "results.pkl")
-evo = load(EVO_DIR / "grand_evo_meg.pkl")
 fmri_rdms = np.load(RESOURCE_DIR / "fmri-rdms.npz")
-
 meg_evo = load(EVO_DIR / "grand_evo_meg.pkl")
 eeg_evo = load(EVO_DIR / "grand_evo_eeg.pkl")
 class_order = fmri_rdms["order"]
-
-# Extract M/EEG features for OT sensors
-meg_feat = get_class_feature(
-    meg_evo, class_order, soi="OT"
-)  # (n_classes, n_channels, n_times)
-eeg_feat = get_class_feature(
-    eeg_evo, class_order, soi="OT"
-)  # (n_classes, n_channels, n_times)
-print(f"MEG features shape: {meg_feat.shape}")
-print(f"EEG features shape: {eeg_feat.shape}")
-# %% Compute M/EEG RDMs
-print("Computing M/EEG RDMs...")
-# Define time points to show (in sample indices)
-show_times = [
-    int(i * 200)
-    for i in [
-        0.3,  # 60 ms (200 ms stimulus + 60 ms = 260 ms)
-        0.5,  # 100 ms
-        0.7,  # 140 ms
-    ]
-]
-
-meg_rdms = TimeRDM.compute(
-    meg_feat, metric="pearson", normalize=True
-)  # (n_times, n_classes, n_classes)
-eeg_rdms = TimeRDM.compute(
-    eeg_feat, metric="pearson", normalize=True
-)  # (n_times, n_classes, n_classes)
-
-meg_show_rdms = meg_rdms[show_times]
-eeg_show_rdms = eeg_rdms[show_times]
-print(f"MEG RDMs shape: {meg_rdms.shape}")
-print(f"EEG RDMs shape: {eeg_rdms.shape}")
+pick = "all"
+time_points = meg_evo[0].times * 1000
+np.testing.assert_allclose(time_points, eeg_evo[0].times * 1000)
+indices = example_indices(meg_evo[0].times)
+print("RDM sample times (ms):", time_points[indices])
+meg_show_rdms = TimeRDM.compute(
+    get_class_feature(meg_evo, class_order, pick)[:, :, indices]
+)
+eeg_show_rdms = TimeRDM.compute(
+    get_class_feature(eeg_evo, class_order, pick)[:, :, indices]
+)
 
 # %% Plot and Save fMRI RDMs
 print("Plotting fMRI RDMs...")
@@ -413,7 +394,7 @@ for roi in ROIS:
 
 # %% Plot and Save M/EEG RDMs
 print("Plotting M/EEG RDMs...")
-for idx, t in enumerate(show_times):
+for idx, t in enumerate(RDM_TIMES_MS):
     # MEG RDM
     fig = plot_rdm(
         meg_show_rdms[idx],
@@ -467,8 +448,6 @@ plt.close(fig_cbar)
 
 # %% Prepare Correlation Plotting Data
 print("Preparing correlation plotting data...")
-pick = "OT"
-time_points = evo[0].times * 1e3  # Convert to milliseconds
 colors = CMAP.colors
 
 # Build conditions dictionary
@@ -496,8 +475,6 @@ axes[0].spines["bottom"].set_visible(False)
 axes[0].get_xaxis().set_visible(False)
 for ax in axes:
     ax.get_legend().remove()
-plt.show()
-
 fig.savefig(
     SAVE_DIR / f"rsa_meg_eeg_corr_{pick}.png",
     bbox_inches="tight",

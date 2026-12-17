@@ -1,4 +1,4 @@
-"""Render Figure 6 from compact, versioned participant-quality tables."""
+"""Render Figures 6 and 7 from compact, versioned participant-quality tables."""
 
 from hashlib import sha256
 from functools import lru_cache
@@ -26,7 +26,7 @@ from scipy.spatial import ConvexHull
 from src import PlotConfig
 from . import FIGURE_RESOURCES
 from .ellipsis import ellipsis_dimensions, ellipsis_geometry
-from .panels import FIGURE6_SOURCE, FIGURE6_LABELED_SOURCE
+from .panels import QUALITY_SOURCE
 from ..participant_quality import (
     plot_participant_violins,
     set_subject_ticks,
@@ -122,13 +122,13 @@ def _load_tables(directory, style):
     for name in required:
         if not (directory / name).is_file():
             raise FileNotFoundError(
-                f"Figure 6 plotting table missing: {directory / name}"
+                f"Participant quality plotting table missing: {directory / name}"
             )
     metadata = json.loads((directory / "manifest.json").read_text())
     for name, checksum in metadata["inputs"].items():
         if _digest(directory / name) != checksum:
             raise ValueError(
-                f"Figure 6 source checksum differs: {directory / name}; update its manifest with recomputed inputs."
+                f"Participant quality source checksum differs: {directory / name}; update its manifest with recomputed inputs."
             )
     if (
         metadata["windows_ms"] != style["windows_ms"]
@@ -136,7 +136,7 @@ def _load_tables(directory, style):
         or metadata["overall_window_id"] != len(style["windows_ms"]) + 1
     ):
         raise ValueError(
-            "Figure 6 windows in the style must match the SNR analysis tables."
+            "Figure 7 windows in the style must match the SNR analysis tables."
         )
     accuracy = pd.read_csv(directory / "accuracy.csv")
     head = pd.read_csv(directory / "head-motion.csv")
@@ -293,7 +293,7 @@ def _plot_snr_violin(fig, scores, style, *, extra_height_mm=0):
     lo, hi = scores.snr_db.min(), scores.snr_db.max()
     upper = style["snr_upper_db"]
     if hi > upper:
-        raise ValueError(f"Figure 6c SNR maximum {hi:.2f} dB exceeds {upper} dB.")
+        raise ValueError(f"Figure 7a SNR maximum {hi:.2f} dB exceeds {upper} dB.")
     ax.set_ylim(min(0, 10 * np.floor(lo / 10)), upper)
     ax.set_yticks(style["snr_ticks_db"])
     ax.set_ylabel("SNR (dB)", fontsize=SIZES["axis"])
@@ -796,7 +796,10 @@ def render_quality(_config, generated, *, style, source_dir=None):
             panel=b,
             recorded_subjects=meg,
             modality_labels=labels,
-            show_xlabel=False,
+            show_xlabel=True,
+        )
+        b.axes[0].child_axes[0].set_xlabel(
+            "Participants", fontsize=sizes["axis"], labelpad=7
         )
         for area in (a, b):
             area.axes[0].set_position(
@@ -858,7 +861,7 @@ def render_quality(_config, generated, *, style, source_dir=None):
             accuracy_legend_axis_gap_mm=float(legend_axis_gap),
         )
         # Text roles also cover labels that are outside a matplotlib Axis object.
-        path = generated / FIGURE6_SOURCE
+        path = generated / QUALITY_SOURCE
         figure.savefig(path, transparent=True, bbox_inches=figure.bbox_inches)
         tree = ET.parse(str(path))
         root = tree.getroot()
@@ -878,11 +881,14 @@ def render_quality(_config, generated, *, style, source_dir=None):
             if role:
                 for text in group.iter(ns + "text"):
                     text.set("data-text-role", role)
+        # Matplotlib defines shared tick markers inside their first axes.
+        # Keep these definitions when selecting a different figure or panel.
+        for defs in list(root.iter(ns + "defs")):
+            if defs.getparent() is not root:
+                root.insert(0, defs)
         tree.write(str(path), xml_declaration=True, encoding="utf-8")
-        # Each row already retains its own subject ticks; only c has the shared label.
-        (generated / FIGURE6_LABELED_SOURCE).write_bytes(path.read_bytes())
         plt.close(figure)
-    (generated / "figure-6-source.json").write_text(
+    (generated / "quality-source.json").write_text(
         json.dumps(
             {
                 "source_dir": str(directory.resolve()),

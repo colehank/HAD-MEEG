@@ -2,20 +2,21 @@
 
 from lxml import etree as ET
 
-from . import FIGURE_RESOURCES
+from . import FIGURE_RESOURCES, QUALITY_FIGURES
+from .layout import PANEL_COLUMNS, select_svg_elements
 from .svg import panel
 
-FIGURE6_SOURCE = "figure-6-sensor-minimum.svg"
-FIGURE6_LABELED_SOURCE = "figure-6-participant-axes.svg"
+QUALITY_SOURCE = "participant-quality.svg"
 PANEL_FILES = {
     "fig4": {"psd": "prepshow-fline/fline.svg", "ica": "prepshow-ica/ica.svg"},
-    "fig6": {"quality": FIGURE6_SOURCE},
+    **{name: {"quality": QUALITY_SOURCE} for name in QUALITY_FIGURES},
 }
 FIGUREFIRST = "http://flyranch.github.io/figurefirst/"
 
 
-def compose(style, name, generated, *, standalone_panels=False):
-    template = FIGURE_RESOURCES / "figure_layouts" / f"{name}.svg"
+def compose(style, name, generated):
+    layout = "fig6" if name in QUALITY_FIGURES else name
+    template = FIGURE_RESOURCES / "figure_layouts" / f"{layout}.svg"
     root = ET.parse(template, ET.XMLParser(resolve_entities=False, no_network=True))
     fig = root.getroot()
     guides = fig.find('.//*[@id="panel-guides"]')
@@ -29,7 +30,7 @@ def compose(style, name, generated, *, standalone_panels=False):
     fig.remove(guides)
     _, _, drawing_w, drawing_h = map(float, fig.get("viewBox").split())
     width = style["width_mm"]
-    if name == "fig6":
+    if name in QUALITY_FIGURES:
         source_height = (
             3 * style["row_height_mm"] + style.get("inset_extra_height_mm", 28)
             if style.get("snr_layout") in {"overall-inset", "overall-right"}
@@ -41,11 +42,9 @@ def compose(style, name, generated, *, standalone_panels=False):
     fig.set("width", f"{width}mm")
     fig.set("height", f"{width * drawing_h / drawing_w:.8g}mm")
     fig.set("font-family", style["font"])
-    files = (
-        {"quality": FIGURE6_LABELED_SOURCE}
-        if name == "fig6" and standalone_panels
-        else PANEL_FILES[name]
-    )
-    for key, filename in files.items():
+    for key, filename in PANEL_FILES[name].items():
         panel(fig, generated / filename, key, boxes[key])
+    if name in QUALITY_FIGURES:
+        # Render all rows on a common participant grid, then lay out each pair.
+        fig = select_svg_elements(fig, (*PANEL_COLUMNS[name][0], "panel-letters"))
     return fig

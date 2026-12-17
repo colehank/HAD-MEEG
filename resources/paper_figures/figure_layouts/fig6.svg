@@ -5,7 +5,7 @@
      width="297mm" height="331.024mm" viewBox="0 0 297 331.024"
      font-family="Helvetica" fill="#161616">
   <g id="panel-guides" inkscape:groupmode="layer" inkscape:label="Panel positions">
-    <!-- One native source preserves the a–c participant axes; d contains sensor maps. -->
+    <!-- Figures 6 and 7 each use two rows of the same participant grid. -->
     <rect id="quality-guide" inkscape:label="Quality panels" x="0" y="0" width="297" height="325.024"
           fill="#e0eecf" fill-opacity="0.25" stroke="#6b933c" stroke-dasharray="4 3">
       <figurefirst:axis figurefirst:name="quality"/>
@@ -14,7 +14,5 @@
   <g id="panel-letters" inkscape:groupmode="layer" inkscape:label="Panel letters" font-weight="bold">
     <text x="7.2" y="11" font-size="6.35">a</text>
     <text x="7.2" y="90.756" font-size="6.35">b</text>
-    <text x="7.2" y="170.512" font-size="6.35">c</text>
-    <text x="7.2" y="256.268" font-size="6.35">d</text>
   </g>
 </svg>

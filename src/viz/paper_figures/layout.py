@@ -25,15 +25,9 @@ NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 PANEL_COLUMNS = {
     "fig4": (("psd", "ica"),),
     "fig5": (("dataset-root", "derivatives-and-stimuli"), ("raw-recordings",)),
-    "fig6": (
-        (
-            "quality-subfigure_1",
-            "quality-subfigure_2",
-            "quality-snr-distributions",
-            "quality-snr-topomaps",
-        ),
-    ),
-    "fig7": (("roi-reference", "example-rdms"), ("rsa",)),
+    "fig6": (("quality-subfigure_1", "quality-subfigure_2"),),
+    "fig7": (("quality-snr-distributions", "quality-snr-topomaps"),),
+    "fig8": (("roi-reference", "example-rdms"), ("rsa",)),
 }
 BOUNDS_DPI = 254  # Measure at 0.1 mm per pixel.
 MM_PER_PIXEL = 25.4 / BOUNDS_DPI
@@ -219,7 +213,7 @@ def align_ica_y_titles(root, width):
 
 def align_quality_y_titles(root, width):
     """Keep the map-row title on the same vertical baseline as all quality axes."""
-    reference = root.find(".//*[@id='quality-subfigure_1']")
+    reference = root.find(".//*[@id='quality-snr-distributions']")
     titles = root.xpath(
         ".//*[@id='quality-snr-map-y-title' or starts-with(@id, 'quality-snr-map-y-title-')]"
     )
@@ -308,38 +302,13 @@ def match_rdm_width(root, masks, bounds, width):
         translate_panel(root, (key,), offset, 0, width)
     axis = root.find(".//*[@id='rdm-example-x-axis']")
     if axis is not None:
-        # Keep omitted-time markers and the axis attached to the spaced examples.
-        for key, fraction in (
-            ("rdm-ellipsis-1", 0.25),
-            ("rdm-ellipsis-2", 0.75),
-            ("rdm-ellipsis-3", 1),
-            ("rdm-time-axis-label", 0.5),
-        ):
-            node = root.find(f".//*[@id='{key}']")
-            mm = millimetres_per_unit(root, node, width)
-            if key.startswith("rdm-ellipsis-"):
-                position_ellipsis(
-                    node,
-                    float(node.get("data-center-x")) + difference * fraction / mm,
-                    float(axis.get("data-axis-y")),
-                )
-            else:
-                node.set(
-                    "x", f"{float(node.get('x')) + difference * fraction / mm:.8g}"
-                )
-        ellipses = [root.find(f".//*[@id='rdm-ellipsis-{i}']") for i in range(4)]
+        left, right = [root.find(f".//*[@id='rdm-ellipsis-{i}']") for i in range(2)]
         axis_y = float(axis.get("data-axis-y"))
-        half_width = (
-            float(ellipses[0].get("data-right")) - float(ellipses[0].get("data-left"))
-        ) / 2
-        axis.set(
-            "d",
-            rdm_axis_path(
-                [float(n.get("data-center-x")) for n in ellipses],
-                axis_y,
-                gap=half_width,
-            ),
-        )
+        dx = difference / millimetres_per_unit(root, right, width)
+        position_ellipsis(right, float(right.get("data-center-x")) + dx, axis_y)
+        axis.set("d", rdm_axis_path(left, right, axis_y))
+        label = root.find(".//*[@id='rdm-time-axis-label']")
+        label.set("x", f"{float(label.get('x')) + dx / 2:.8g}")
     masks["example-rdms"] = ink_mask(root, ("example-rdms",))
     bounds["example-rdms"] = mask_bounds(masks["example-rdms"])
 
@@ -423,7 +392,7 @@ def pack_panels(root, figure, style):
     edge = style["layout"]["edge_mm"]
     label_gap = style["layout"]["label_gap_mm"]
     width = style["width_mm"]
-    if figure == "fig6":
+    if figure == "fig7":
         align_quality_y_titles(root, width)
     keys = [key for column in columns for key in column]
     letters = separate_panel_letters(root, keys, width)
@@ -431,7 +400,7 @@ def pack_panels(root, figure, style):
         align_ica_y_titles(root, width)
     masks = {key: ink_mask(root, (key,)) for key in keys}
     bounds = {key: mask_bounds(mask) for key, mask in masks.items()}
-    if figure == "fig7":
+    if figure == "fig8":
         match_rdm_width(root, masks, bounds, width)
     top_row = tuple(column[0] for column in columns)
     first_row = label_row(top_row, masks, bounds, letters, label_gap)
@@ -439,7 +408,7 @@ def pack_panels(root, figure, style):
     for key in keys:
         if key not in rows:
             rows[key] = label_row((key,), masks, bounds, letters, label_gap)
-    if figure == "fig7":
+    if figure == "fig8":
         first, second, curves = [bounds[key] for key in keys]
         rdm_axis = root.find(".//*[@id='rdm-example-x-axis']")
         rdm_baseline = (
@@ -481,7 +450,7 @@ def pack_panels(root, figure, style):
         (min(bounds[key][0] for key in column), max(bounds[key][2] for key in column))
         for column in columns
     ]
-    if figure == "fig7":
+    if figure == "fig8":
         # Place a and b against the same left and right edges after width matching.
         column_edges[0] = (
             0,
@@ -511,7 +480,7 @@ def pack_panels(root, figure, style):
         y = edge
         for key in column:
             body_left, top, _, bottom = bounds[key]
-            reference_x = body_left if figure == "fig7" else left
+            reference_x = body_left if figure == "fig8" else left
             ascent, header = rows[key]
             label, bearing, *_ = letters[key]
             label.set("x", f"{(next_column - bearing) / mm:.8g}")

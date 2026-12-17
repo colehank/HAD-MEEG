@@ -14,29 +14,30 @@ from lxml import etree as ET
 
 from src.config import PROJECT_ROOT, RESOURCES_ROOT, DataConfig
 
-from . import FIGURE_RESOURCES, ICA_EXAMPLE, PSD_EXAMPLE, example_recordings
+from . import FIGURE_RESOURCES, QUALITY_FIGURES, example_recordings, meg_ica_inputs
 from .bids_tree import build_bids_tree
-from .layout import align_svg_y_axes, ink_bounds, pack_panels, select_svg_elements
+from .layout import (
+    PANEL_COLUMNS,
+    align_svg_y_axes,
+    ink_bounds,
+    pack_panels,
+    select_svg_elements,
+)
 from .overview import build_overview, build_taxonomy
 from .panels import compose
 from .rsa import build_rsa
 from .typography import normalize_typography
 from .workflow import build_workflow
 
-FIGURES = tuple(f"fig{number}" for number in range(1, 8))
+FIGURES = tuple(f"fig{number}" for number in range(1, 9))
 DATA_FIGURES = {"fig4"}
 COMBINED_PDF = "all_figs.pdf"
 # Panel order follows the letter labels, independent of the assembled layout.
 PANELS = {
     "fig4": ("psd", "ica"),
     "fig5": ("dataset-root", "raw-recordings", "derivatives-and-stimuli"),
-    "fig6": (
-        "quality-subfigure_1",
-        "quality-subfigure_2",
-        "quality-snr-distributions",
-        "quality-snr-topomaps",
-    ),
-    "fig7": ("roi-reference", "example-rdms", "rsa"),
+    **{name: PANEL_COLUMNS[name][0] for name in QUALITY_FIGURES},
+    "fig8": ("roi-reference", "example-rdms", "rsa"),
 }
 A4_LANDSCAPE_PT = (297 * 72 / 25.4, 210 * 72 / 25.4)
 
@@ -44,12 +45,15 @@ A4_LANDSCAPE_PT = (297 * 72 / 25.4, 210 * 72 / 25.4)
 def check_inputs(config, figures):
     missing = []
     if "fig4" in figures:
-        for example in (PSD_EXAMPLE, ICA_EXAMPLE):
-            for raw, preprocessed in example_recordings(config, example):
-                if not raw.fpath.exists():
-                    missing.append(f"Figure 4 raw: {raw.fpath}")
-                if not preprocessed.is_file():
-                    missing.append(f"Figure 4 preprocessed: {preprocessed}")
+        for raw, preprocessed in example_recordings(config):
+            if not raw.fpath.exists():
+                missing.append(f"Figure 4 raw: {raw.fpath}")
+            if not preprocessed.is_file():
+                missing.append(f"Figure 4 preprocessed: {preprocessed}")
+            if raw.datatype == "meg":
+                for path in meg_ica_inputs(raw, preprocessed):
+                    if not path.is_file():
+                        missing.append(f"Figure 4b MEG derivative: {path}")
 
     if missing:
         raise FileNotFoundError("Missing figure inputs:\n  " + "\n  ".join(missing))
@@ -80,18 +84,18 @@ def refresh_panels(config, generated, figures, styles, *, quality_data_dir=None)
                 check=True,
             )
 
-    if "fig6" in figures:
+    if QUALITY_FIGURES.intersection(figures):
         import matplotlib
 
         matplotlib.use("Agg")
         from .quality import render_quality
 
-        style = styles["default"] | styles.get("fig6", {})
+        style = styles["default"] | styles["quality"]
         style["layout"], style["typography"] = styles["layout"], styles["typography"]
         render_quality(config, generated, style=style, source_dir=quality_data_dir)
 
 
-def build_svg(name, style, generated, *, standalone_panels=False):
+def build_svg(name, style, generated):
     class_table = RESOURCES_ROOT / "had-class.csv"
     if name == "fig1":
         root = build_overview(style, class_table)
@@ -101,10 +105,10 @@ def build_svg(name, style, generated, *, standalone_panels=False):
         root = build_workflow(style)
     elif name == "fig5":
         root = build_bids_tree(style)
-    elif name == "fig7":
+    elif name == "fig8":
         root = build_rsa(style, FIGURE_RESOURCES / "archived-rsa-200hz.csv")
     else:
-        root = compose(style, name, generated, standalone_panels=standalone_panels)
+        root = compose(style, name, generated)
     normalize_typography(root, name, style, style["typography"])
     align_svg_y_axes(root, style)
     pack_panels(root, name, style)
@@ -211,14 +215,15 @@ def make_figures(
                 dataset["derivatives_root"] = derivatives_root
             config = DataConfig(results_root=generated, **dataset)
             check_inputs(config, figures)
-        if requested & (DATA_FIGURES | {"fig6"}):
+        if requested & (DATA_FIGURES | QUALITY_FIGURES):
             refresh_panels(
                 config, generated, figures, styles, quality_data_dir=quality_data_dir
             )
         for name in figures:
             directory = exports / name
             directory.mkdir(parents=True)
-            style = styles["default"] | styles.get(name, {})
+            section = "quality" if name in QUALITY_FIGURES else name
+            style = styles["default"] | styles.get(section, {})
             style["layout"], style["typography"] = (
                 styles["layout"],
                 styles["typography"],
@@ -227,24 +232,17 @@ def make_figures(
             dpi = style["png_dpi"]
             tiff_dpi = style["tiff_dpi"]
             export_svg(figure, directory / name, dpi, tiff_dpi=tiff_dpi)
-            panel_source = (
-                build_svg(name, style, generated, standalone_panels=True)
-                if name == "fig6"
-                else figure
-            )
             for index, key in enumerate(PANELS.get(name, ())):
                 letter = ascii_lowercase[index]
                 export_svg(
-                    extract_panel(
-                        panel_source, key, style["layout"]["export_margin_mm"]
-                    ),
+                    extract_panel(figure, key, style["layout"]["export_margin_mm"]),
                     directory / f"{name}-{letter}",
                     dpi,
                     tiff_dpi=tiff_dpi,
                 )
-            if name == "fig6":
+            if name in QUALITY_FIGURES:
                 (directory / "source-data.json").write_bytes(
-                    (generated / "figure-6-source.json").read_bytes()
+                    (generated / "quality-source.json").read_bytes()
                 )
             print(f"Rendered {name}.", flush=True)
         if complete:
@@ -258,6 +256,13 @@ def make_figures(
                 (output / name).mkdir(exist_ok=True)
                 for artifact in (exports / name).iterdir():
                     artifact.replace(output / name / artifact.name)
+                # Retire only the former generated panel exports after a successful rebuild.
+                retired = {"fig6": ("c", "d"), "fig7": ("c",)}
+                for letter in retired.get(name, ()):
+                    for suffix in ("svg", "pdf", "png", "tiff"):
+                        (output / name / f"{name}-{letter}.{suffix}").unlink(
+                            missing_ok=True
+                        )
             if complete:
                 (exports / COMBINED_PDF).replace(output / COMBINED_PDF)
         finally:

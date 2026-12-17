@@ -2,6 +2,7 @@
 
 import re
 
+from . import QUALITY_FIGURES
 from .svg import SVG, element
 
 TEXT = f"{{{SVG}}}text"
@@ -66,7 +67,7 @@ def text_role(node, ancestor_ids, figure):
     if any("-legend_" in key for key in ancestor_ids):
         return "legend"
     content = "".join(node.itertext()).strip()
-    if figure == "fig6" and content in {"M", "E"}:
+    if figure in QUALITY_FIGURES and content in {"M", "E"}:
         return "superscript"
     if figure == "fig4" and content in ICA_ROW_LABELS:
         return "axis"
@@ -153,7 +154,7 @@ def normalize_typography(root, figure, style, sizes):
         set_style(node, properties)
     if figure == "fig4":
         add_channel_label_halos(root, style)
-    if figure == "fig6":
+    if figure in QUALITY_FIGURES:
         quality = root.find(f"{VIEWPORT}[@id='quality']")
         if quality is not None:
             scale = svg_points(root, (quality,), style["width_mm"])
