@@ -1,4 +1,4 @@
-"""Figure 8 – Correlation-based dissimilarities and archived fusion time courses."""
+"""Figure 8 – Correlation-based dissimilarities and 250 Hz fusion time courses."""
 
 import base64
 import csv
@@ -9,9 +9,11 @@ from math import sqrt
 import matplotlib as mpl
 import numpy as np
 from PIL import Image
+from scipy.stats import spearmanr
 
 from src.config import RESOURCES_ROOT
-from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS
+from src.rsa.fusion import RDM_FILE, SAMPLE_MS
+from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS, example_indices
 
 from .ellipsis import draw_ellipsis, ellipsis_dimensions
 from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
@@ -24,7 +26,7 @@ RSA = {
     "label_size": 8.4,
     "time_label_offset": 22,
     "time_limits": (-100, 2000),
-    "correlation_limits": (-0.04, 0.12),
+    "correlation_limits": (-0.04, 0.16),
 }
 
 
@@ -139,12 +141,43 @@ def rdm_texture(parent, matrix, x, y, side, *, key=None, clip=None):
     )
 
 
-def draw_rdm_examples(fig, style):
-    group = element(fig, "g", id="example-rdms")
-    with np.load(ASSETS.parent / "archived-rdms-200hz.npz") as archive:
-        if tuple(archive["times_ms"]) != RDM_TIMES_MS:
-            raise ValueError("Archived RDM times do not match the example labels.")
+def load_inputs(table):
+    """Keep example matrices and full curves from the same 250 Hz analysis."""
+    groups = load_curves(table)
+    indices = example_indices(SAMPLE_MS / 1000)
+    samples = SAMPLE_MS[indices]
+    with (
+        np.load(table.with_name(RDM_FILE)) as archive,
+        np.load(RESOURCES_ROOT / "fmri-rdms.npz") as fmri,
+    ):
+        if (
+            int(archive["sampling_hz"]) != 250
+            or tuple(archive["target_times_ms"]) != RDM_TIMES_MS
+            or not np.array_equal(archive["times_ms"], samples)
+        ):
+            raise ValueError(
+                "Archived RDM times do not match the nearest 250 Hz samples."
+            )
         matrices = {modality: archive[modality] for modality in ("meg", "eeg")}
+        if not np.array_equal(archive["class_order"], fmri["order"]):
+            raise ValueError("Category order differs between M/EEG and fMRI.")
+        if str(archive["meg_source_condition"]) != "run01_no_group_mapping":
+            raise ValueError(
+                "Figure 8 requires MEG without between-participant mapping."
+            )
+        tri = np.tril_indices(len(fmri["order"]), -1)
+        for (modality, roi), curve in groups.items():
+            for matrix, i in zip(matrices[modality], indices, strict=True):
+                rho = spearmanr(matrix[tri], fmri[roi][tri]).statistic
+                if not np.isclose(rho, curve[i][1], atol=1e-10, rtol=0):
+                    raise ValueError(
+                        f"Inconsistent {modality} RDM and {roi} curve at {SAMPLE_MS[i]} ms."
+                    )
+    return matrices, groups, samples
+
+
+def draw_rdm_examples(fig, style, matrices, samples):
+    group = element(fig, "g", id="example-rdms")
     axis_y = 257
     omitted = (20, 298)
     diameter, dot_gap = ellipsis_dimensions(
@@ -152,7 +185,13 @@ def draw_rdm_examples(fig, style):
     )
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):
-        example = element(group, "g", id=f"rdm-example-{number + 1}")
+        example = element(
+            group,
+            "g",
+            id=f"rdm-example-{number + 1}",
+            data_target_ms=time,
+            data_sample_ms=int(samples[number]),
+        )
         x, half = 60 + 99 * number, 32
         y = axis_y - half
         side = half * sqrt(2)
@@ -232,22 +271,27 @@ def load_curves(table):
     groups = defaultdict(list)
     with table.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
-            if row["sensors"] == "all" and row["roi"] in {"EV", "LS"}:
+            if (
+                row["sensors"] == "all"
+                and row["roi"] in {"EV", "LS"}
+                and row["modality"] in {"meg", "eeg"}
+            ):
                 groups[row["modality"], row["roi"]].append(
                     tuple(float(row[key]) for key in ("ms", "rho", "lo", "hi"))
                 )
     for key in (("meg", "EV"), ("meg", "LS"), ("eeg", "EV"), ("eeg", "LS")):
         group = sorted(groups[key])
-        if len(group) != 421 or [row[0] for row in group] != list(range(-100, 2001, 5)):
-            raise ValueError(f"Missing archived 200 Hz RSA values for {key}.")
+        if not np.array_equal([row[0] for row in group], SAMPLE_MS):
+            raise ValueError(f"Missing archived 250 Hz RSA values for {key}.")
+        if not np.isfinite(group).all() or any(lo > hi for _, _, lo, hi in group):
+            raise ValueError(f"Invalid 250 Hz RSA values for {key}.")
         groups[key] = group
     return groups
 
 
-def draw_curves(fig, table, style):
+def draw_curves(fig, groups, style):
     curves = element(fig, "g", id="rsa")
     panel_letter(curves, 327, 20, "c")
-    groups = load_curves(table)
     min_t, max_t = RSA["time_limits"]
     min_r, max_r = RSA["correlation_limits"]
     axis, left, right = RSA["axis_width"], 350, 641
@@ -305,7 +349,7 @@ def draw_curves(fig, table, style):
             role="plot_label",
         )
         path(group, f"M{left},{top} V{bottom}", width=axis)
-        for tick in (0, 0.06, 0.12):
+        for tick in (0, 0.08, 0.16):
             at = y(tick)
             path(group, f"M{left - 4},{at} h4", width=axis)
             text(
@@ -356,6 +400,7 @@ def draw_curves(fig, table, style):
 def build_rsa(style, table):
     fig = canvas(650, 304, style["width_mm"], style["font"])
     draw_rois(fig)
-    draw_rdm_examples(fig, style)
-    draw_curves(fig, table, style)
+    matrices, groups, samples = load_inputs(table)
+    draw_rdm_examples(fig, style, matrices, samples)
+    draw_curves(fig, groups, style)
     return fig

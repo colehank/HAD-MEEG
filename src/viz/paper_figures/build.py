@@ -13,6 +13,7 @@ import pymupdf
 from lxml import etree as ET
 
 from src.config import PROJECT_ROOT, RESOURCES_ROOT, DataConfig
+from src.rsa.fusion import CURVE_FILE
 
 from . import FIGURE_RESOURCES, QUALITY_FIGURES, example_recordings, meg_ica_inputs
 from .bids_tree import build_bids_tree
@@ -59,7 +60,9 @@ def check_inputs(config, figures):
         raise FileNotFoundError("Missing figure inputs:\n  " + "\n  ".join(missing))
 
 
-def refresh_panels(config, generated, figures, styles, *, quality_data_dir=None):
+def refresh_panels(
+    config, generated, figures, styles, *, quality_data_dir=None, recompute=False
+):
     env = os.environ | (
         {
             "MEEG_BIDS_ROOT": str(config.bids_root.resolve()),
@@ -75,6 +78,16 @@ def refresh_panels(config, generated, figures, styles, *, quality_data_dir=None)
     scripts = {
         "fig4": (("step-3a_prepshow-fline.py",), ("step-3b_prepshow-ica.py",)),
     }
+    if recompute:
+        if QUALITY_FIGURES.intersection(figures):
+            # Both quality figures use the same tables. Compute them only once.
+            first = next(name for name in figures if name in QUALITY_FIGURES)
+            scripts[first] = (("step-4d_evoked-response.py", "--quality-data"),)
+            quality_data_dir = generated / "quality-data"
+        scripts["fig8"] = (
+            ("step-2b_make_evokeds.py", "--group-only"),
+            ("step-5b_rsa-corr.py", "--figure-8"),
+        )
     for figure in figures:
         for script, *arguments in scripts.get(figure, ()):
             subprocess.run(
@@ -95,7 +108,7 @@ def refresh_panels(config, generated, figures, styles, *, quality_data_dir=None)
         render_quality(config, generated, style=style, source_dir=quality_data_dir)
 
 
-def build_svg(name, style, generated):
+def build_svg(name, style, generated, *, rsa_data_dir=None):
     class_table = RESOURCES_ROOT / "had-class.csv"
     if name == "fig1":
         root = build_overview(style, class_table)
@@ -106,7 +119,7 @@ def build_svg(name, style, generated):
     elif name == "fig5":
         root = build_bids_tree(style)
     elif name == "fig8":
-        root = build_rsa(style, FIGURE_RESOURCES / "archived-rsa-200hz.csv")
+        root = build_rsa(style, (rsa_data_dir or FIGURE_RESOURCES) / CURVE_FILE)
     else:
         root = compose(style, name, generated)
     normalize_typography(root, name, style, style["typography"])
@@ -189,6 +202,8 @@ def make_figures(
     derivatives_root=None,
     figures=FIGURES,
     quality_data_dir=None,
+    rsa_data_dir=None,
+    recompute=False,
 ):
     """Build selected figures in a staging directory before updating the results."""
     requested = set(figures)
@@ -205,7 +220,10 @@ def make_figures(
         work = Path(temporary)
         generated, exports = work / "analysis", work / "export"
         config = None
-        if requested & DATA_FIGURES:
+        needs_data = requested & DATA_FIGURES or (
+            recompute and requested & (QUALITY_FIGURES | {"fig8"})
+        )
+        if needs_data:
             dataset = {}
             if bids_root is not None:
                 dataset.update(
@@ -215,10 +233,17 @@ def make_figures(
                 dataset["derivatives_root"] = derivatives_root
             config = DataConfig(results_root=generated, **dataset)
             check_inputs(config, figures)
-        if requested & (DATA_FIGURES | QUALITY_FIGURES):
+        if needs_data or requested & QUALITY_FIGURES:
             refresh_panels(
-                config, generated, figures, styles, quality_data_dir=quality_data_dir
+                config,
+                generated,
+                figures,
+                styles,
+                quality_data_dir=quality_data_dir,
+                recompute=recompute,
             )
+        if recompute:
+            rsa_data_dir = generated / "rsa" / "figure8"
         for name in figures:
             directory = exports / name
             directory.mkdir(parents=True)
@@ -228,7 +253,7 @@ def make_figures(
                 styles["layout"],
                 styles["typography"],
             )
-            figure = build_svg(name, style, generated)
+            figure = build_svg(name, style, generated, rsa_data_dir=rsa_data_dir)
             dpi = style["png_dpi"]
             tiff_dpi = style["tiff_dpi"]
             export_svg(figure, directory / name, dpi, tiff_dpi=tiff_dpi)

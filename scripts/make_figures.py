@@ -33,7 +33,19 @@ def main():
         type=Path,
         help="Override the compact plotting tables for Figures 6 and 7; defaults to the bundled paper inputs.",
     )
+    parser.add_argument(
+        "--rsa-data-dir",
+        type=Path,
+        help="Use the 250 Hz matrices and fusion time courses from step 5b for Figure 8.",
+    )
+    parser.add_argument(
+        "--recompute",
+        action="store_true",
+        help="Recompute the selected quality and fusion figures from the released data.",
+    )
     args = parser.parse_args()
+    if args.recompute and (args.quality_data_dir or args.rsa_data_dir):
+        parser.error("Choose --recompute or supply existing input tables.")
     if shutil.which("rsvg-convert") is None:
         parser.error("Install librsvg and ensure rsvg-convert is on PATH.")
     bids_root = args.bids_root.resolve() if args.bids_root else None
@@ -47,6 +59,8 @@ def main():
             derivatives_root=derivatives_root,
             figures=args.figures,
             quality_data_dir=args.quality_data_dir,
+            rsa_data_dir=args.rsa_data_dir,
+            recompute=args.recompute,
         )
     except ValidationError as error:
         details = "\n".join(

@@ -891,7 +891,9 @@ def render_quality(_config, generated, *, style, source_dir=None):
     (generated / "quality-source.json").write_text(
         json.dumps(
             {
-                "source_dir": str(directory.resolve()),
+                "source_dir": "recomputed from shared data"
+                if directory == generated / "quality-data"
+                else str(directory.resolve()),
                 "inputs_sha256": metadata["inputs"],
                 "internal_row_height_mm": actual,
                 "snr_layout": style.get("snr_layout", "time-windows"),

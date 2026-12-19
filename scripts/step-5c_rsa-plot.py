@@ -1,25 +1,15 @@
-# %%
-"""
-RSA (Representational Similarity Analysis) Plotting Script
-
-This script visualizes the results of RSA analysis by:
-1. Plotting RDMs (Representational Dissimilarity Matrices) for fMRI ROIs and M/EEG data
-2. Plotting correlation time courses between M/EEG and fMRI representations
-3. Comparing MEG vs EEG representations
-"""
+"""Plot the same 250 Hz RDMs and fusion curves as Figure 8 from step 5b."""
 
 # %% Imports
 import numpy as np
-from joblib import load
-from matplotlib.colors import Normalize, ListedColormap
+from matplotlib.colors import Normalize
 from matplotlib.cm import ScalarMappable
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
 
-from src.rsa import TimeRDM
-from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS, example_indices
-from src.utils import get_soi_picks
-from src.evo import EvokedSet
+from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS
+from src.rsa.fusion import SAMPLE_MS, CURVE_FILE, ROIS
+from src.viz.paper_figures.rsa import EARLY, LATERAL, RSA, load_inputs
 from src import DataConfig, PlotConfig, RESOURCES_ROOT
 
 # %% Configuration and Constants
@@ -30,61 +20,17 @@ cfg_plot = PlotConfig()
 SAVE_DIR = cfg.results_root / "rsa"
 SAVE_DIR.mkdir(parents=True, exist_ok=True)
 RESOURCE_DIR = RESOURCES_ROOT
-EVO_DIR = cfg.results_root / "evos" / "grand_evo"
 RDMS_DIR = SAVE_DIR / "rdms"
 RDMS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Analysis parameters
-SOIS = ["O", "P", "C", "F", "T", "OT", "all"]  # M/EEG sensors of interest
-# ROIS = ["EV", "VS", "DS", "LS"]  # fMRI regions of interest
-ROIS = ["EV", "LS"]
-ROI_MAP = {"EV": "Early", "VS": "Ventral", "DS": "Dorsal", "LS": "Lateral"}
-
+ROI_MAP = {"EV": "Early", "LS": "Lateral"}
 # Plotting parameters
 FONT_SIZE = cfg_plot.font_size
 FONT_PATH = cfg_plot.font_path
 fm.fontManager.addfont(FONT_PATH)
 plt.rcParams["font.family"] = fm.FontProperties(fname=FONT_PATH).get_name()
 
-CMAP = ListedColormap(
-    [
-        (0.556, 0.812, 0.788, 1),  # EV - Early Visual
-        (1.000, 0.745, 0.478, 1),  # VS - Ventral Stream
-        (0.980, 0.498, 0.435, 1),  # LS - Lateral Stream
-        (0.510, 0.690, 0.824, 1),  # DS - Dorsal Stream
-    ]
-)
-
 RDM_VMIN, RDM_VMAX = RDM_LIMITS
-
-# %% Helper Functions
-
-
-def get_class_feature(evo: EvokedSet, order: np.ndarray, soi: str) -> np.ndarray:
-    """
-    Extract M/EEG sensor data for specified SOI and class order.
-
-    Parameters
-    ----------
-    evo : EvokedSet
-        The evoked set containing M/EEG data.
-    order : np.ndarray
-        1D array of class names defining the order.
-    soi : str
-        Sensor of interest (e.g., 'O', 'P', 'C', 'F', 'T', 'OT').
-
-    Returns
-    -------
-    np.ndarray
-        Feature array with shape (n_classes, n_channels, n_times).
-    """
-    picks = get_soi_picks(evo[0], soi)
-    data = []
-    for class_name in order:
-        this_evo = evo[evo.metadata["class_name"] == class_name].copy()
-        this_data = this_evo.pick(picks).data  # n_channels x n_times
-        data.append(this_data)
-    return np.array(data)
 
 
 def get_order(rdm: np.ndarray) -> np.ndarray:
@@ -209,9 +155,9 @@ def plot_corr(
     # Y-axis scale configuration for different sensor picks
     pick_scale = {
         "all": {
-            "ymin": -0.04,
-            "ymax": 0.12,
-            "yticks": [0, 0.06, 0.12],
+            "ymin": RSA["correlation_limits"][0],
+            "ymax": RSA["correlation_limits"][1],
+            "yticks": [0, 0.08, 0.16],
             "loc": None,
         },
         "OT": {
@@ -355,22 +301,12 @@ def plot_corr(
 
 # %% Load Data
 print("Loading data...")
-corrs = load(SAVE_DIR / "results.pkl")
+matrices, curves, samples = load_inputs(SAVE_DIR / "figure8" / CURVE_FILE)
 fmri_rdms = np.load(RESOURCE_DIR / "fmri-rdms.npz")
-meg_evo = load(EVO_DIR / "grand_evo_meg.pkl")
-eeg_evo = load(EVO_DIR / "grand_evo_eeg.pkl")
-class_order = fmri_rdms["order"]
 pick = "all"
-time_points = meg_evo[0].times * 1000
-np.testing.assert_allclose(time_points, eeg_evo[0].times * 1000)
-indices = example_indices(meg_evo[0].times)
-print("RDM sample times (ms):", time_points[indices])
-meg_show_rdms = TimeRDM.compute(
-    get_class_feature(meg_evo, class_order, pick)[:, :, indices]
-)
-eeg_show_rdms = TimeRDM.compute(
-    get_class_feature(eeg_evo, class_order, pick)[:, :, indices]
-)
+time_points = SAMPLE_MS
+print("RDM sample times (ms):", samples)
+meg_show_rdms, eeg_show_rdms = matrices["meg"], matrices["eeg"]
 
 # %% Plot and Save fMRI RDMs
 print("Plotting fMRI RDMs...")
@@ -448,26 +384,14 @@ plt.close(fig_cbar)
 
 # %% Prepare Correlation Plotting Data
 print("Preparing correlation plotting data...")
-colors = CMAP.colors
-
-# Build conditions dictionary
-conditions = {
-    **{
-        f"{dtype} vs. {ROI_MAP[roi]}": {
-            "corrs": corrs[roi][pick][f"{dtype.lower()}_corr"],
-            "ci": corrs[roi][pick][f"{dtype.lower()}_sig"],
-            # "color": colors[{"EV": 0, "VS": 1, "LS": 2, "DS": 3}[roi]],
-            "color": colors[{"EV": 3, "VS": 2, "LS": 1, "DS": 0}[roi]],
-        }
-        for roi in ROIS
-        for dtype in ("MEG", "EEG")
-    },
-    "MEG vs. EEG": {
-        "corrs": corrs["MEG vs. EEG"]["meg_eeg_corr"],
-        "ci": corrs["MEG vs. EEG"]["meg_eeg_sig"],
-        "color": "grey",
-    },
-}
+conditions = {}
+for (modality, roi), curve in curves.items():
+    values = np.asarray(curve)
+    conditions[f"{modality.upper()} vs. {ROI_MAP[roi]}"] = {
+        "corrs": values[:, 1],
+        "ci": values[:, 2:],
+        "color": EARLY if roi == "EV" else LATERAL,
+    }
 fig, axes = plt.subplots(2, 1, figsize=(6, 4), dpi=300, sharex=True)
 plot_corr(conditions, time_points, dtype="meg", pick=pick, ax=axes[0])
 plot_corr(conditions, time_points, dtype="eeg", pick=pick, ax=axes[1])

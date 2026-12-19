@@ -250,7 +250,7 @@ def build_overview(style, table):
             task,
             x,
             146,
-            "273 channels" if mode == "MEG" else "60 channels",
+            "273 channels" if mode == "MEG" else "64 channels",
             size,
             anchor="middle",
         )

@@ -462,8 +462,8 @@ def plot_head_motion(
     )
 
 
-def render_panel(config, *, table_path=None, **layout):
-    """Render Figure 6b from the configured MEG runs."""
+def analyze_head_motion(config):
+    """Measure all successive MEG run pairs before any display exclusions."""
     recordings = config.source_bids_list
     meg_bids = [bp for bp in recordings if bp.datatype == "meg"]
     data_loader = SensorDataLoader(bids_list=meg_bids, electrodes=ELECTRODES)
@@ -480,9 +480,15 @@ def render_panel(config, *, table_path=None, **layout):
         fontsize=20,
     )
     analyzer.compute_head_movement()
+    return analyzer, recorded, eeg
+
+
+def render_panel(config, *, table_path=None, **layout):
+    """Render Figure 6b from the configured MEG runs."""
+    analyzer, recorded, eeg = analyze_head_motion(config)
     analyzer.print_motion_statistics()
     if table_path is not None:
-        sensor_data.to_csv(table_path, index=False)
+        analyzer.sensor_data.to_csv(table_path, index=False)
     return plot_head_motion(
         analyzer,
         recorded_subjects=recorded,

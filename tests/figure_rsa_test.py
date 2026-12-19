@@ -45,7 +45,7 @@ class TestPaperRDM(TestCase):
         self.assertEqual(FIGURES[-1], "fig8")
         self.assertEqual([len(PANELS[f"fig{i}"]) for i in (6, 7, 8)], [2, 2, 3])
         config = tomllib.loads((FIGURE_RESOURCES / "figure_style.toml").read_text())
-        table = FIGURE_RESOURCES / "archived-rsa-200hz.csv"
+        table = FIGURE_RESOURCES / "archived-rsa-250hz.csv"
         curves = load_curves(table)
         fig = build_rsa(
             config["default"]
@@ -68,11 +68,19 @@ class TestPaperRDM(TestCase):
 
         with (
             np.load(RESOURCES_ROOT / "fmri-rdms.npz") as fmri,
-            np.load(FIGURE_RESOURCES / "archived-rdms-200hz.npz") as eeg_meg,
+            np.load(FIGURE_RESOURCES / "archived-rdms-250hz.npz") as eeg_meg,
         ):
             np.testing.assert_array_equal(fmri["order"], eeg_meg["class_order"])
             for roi, name in (("EV", "early"), ("LS", "lateral")):
                 check_cells(fig.find(f".//*[@id='{name}-rdm']"), fmri[roi], inset=30)
+            np.testing.assert_array_equal(eeg_meg["times_ms"], [248, 500, 748])
+            for idx, ms in enumerate(RDM_TIMES_MS):
+                label = fig.find(f".//*[@id='rdm-time-label-{idx + 1}']")
+                self.assertEqual(label.text, str(ms))
+                example = fig.find(f".//*[@id='rdm-example-{idx + 1}']")
+                self.assertEqual(
+                    int(example.get("data-sample-ms")), eeg_meg["times_ms"][idx]
+                )
             for modality in ("meg", "eeg"):
                 for idx, ms in enumerate(RDM_TIMES_MS):
                     matrix = eeg_meg[modality][idx]
@@ -82,6 +90,8 @@ class TestPaperRDM(TestCase):
                     for roi in ("EV", "LS"):
                         rho = spearmanr(matrix[pairs], fmri[roi][pairs]).statistic
                         archived = next(
-                            r for t, r, *_ in curves[modality, roi] if t == ms
+                            r
+                            for t, r, *_ in curves[modality, roi]
+                            if t == eeg_meg["times_ms"][idx]
                         )
                         self.assertAlmostEqual(rho, archived, delta=1e-6)

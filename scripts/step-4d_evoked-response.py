@@ -1,12 +1,16 @@
-"""Reproduce the three video-onset validation panels from the shared epochs."""
+"""Compute video-onset responses and optional manuscript quality tables."""
 
 from __future__ import annotations
 
 import argparse
+import json
+import tomllib
 import warnings
 from dataclasses import dataclass
 from hashlib import file_digest
+from importlib import import_module
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -617,6 +621,103 @@ def save_panel(fig, stem):
     plt.close(fig)
 
 
+def export_quality_data(config, epochs_dir, output):
+    """Recompute the source tables for Figures 6 and 7 without changing the archives."""
+    from src.evo.snr import score_participant
+    from src.viz.paper_figures import FIGURE_RESOURCES
+
+    style = tomllib.loads((FIGURE_RESOURCES / "figure_style.toml").read_text())[
+        "quality"
+    ]
+    intervals = [*style["windows_ms"], style["overall_ms"]]
+    accuracy = import_module("scripts.step-4b_basic-accuracy").accuracy_table(config)
+    analyzer, _, _ = import_module("scripts.step-4a_basic-head").analyze_head_motion(
+        config
+    )
+    motion = analyzer.head_motion.sort_values(["subjects", "session", "run"])
+    if len(accuracy) != 464 or len(motion) != 210:
+        raise ValueError(
+            "Expected all 464 detailed event runs and 210 successive MEG run pairs."
+        )
+
+    scores, windows, layouts = [], [], []
+    template = load_ctf_template()
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output) as tmp:
+        work = Path(tmp)
+        for mod in ("eeg", "meg"):
+            for subject in sorted(EXPECTED_SUBJECTS[mod]):
+                path = epochs_dir / f"{subject}_epo_{mod}.fif"
+                epochs = mne.read_epochs(
+                    path, preload=False, proj=False, verbose="ERROR"
+                )
+                expected = 720 - int(mod == "eeg" and subject in EEG_MISSING_TRIAL_RUN)
+                if (
+                    (epochs.info["subject_info"] or {}).get("his_id") != subject
+                    or len(epochs) != expected
+                    or len(epochs.ch_names) != CHANNEL_COUNTS[mod]
+                    or epochs.info["bads"]
+                    or epochs.info["sfreq"] != 250
+                    or not np.allclose(epochs.times * 1000, TIMES_MS, atol=1e-8, rtol=0)
+                    or set(epochs.metadata.event_name) != {"video_on"}
+                ):
+                    raise ValueError(
+                        f"Unexpected participant, channels or trials in {path}."
+                    )
+                table, by_window = score_participant(
+                    epochs, subject, mod, intervals, work
+                )
+                scores.append(table)
+                windows.extend(by_window)
+                if subject == "sub-01":
+                    xy, _ = sensor_layout(epochs.info, mod, template)
+                    layout = table[["participant", "modality", "sensor"]].assign(
+                        x=xy[:, 0], y=xy[:, 1]
+                    )
+                    layouts.append(layout)
+                elif set(table.sensor) != set(layout.sensor):
+                    raise ValueError(f"Channel names differ in {path}.")
+
+        maps = (
+            pd.concat(windows)
+            .groupby(["modality", "window_id", "sensor"], as_index=False)
+            .agg(mean_snr_db=("snr_db", "mean"))
+        )
+        tables = {
+            "accuracy.csv": accuracy,
+            "head-motion.csv": motion,
+            "snr-by-sensor.tsv": pd.concat(scores).sort_values(
+                ["modality", "participant", "sensor"]
+            ),
+            "snr-maps.tsv": maps,
+            "sensor-layouts.tsv": pd.concat(layouts),
+        }
+        hashes = {}
+        for name, table in tables.items():
+            table.to_csv(
+                work / name,
+                index=False,
+                sep="\t" if name.endswith(".tsv") else ",",
+                float_format="%.12g",
+            )
+            with (work / name).open("rb") as stream:
+                hashes[name] = file_digest(stream, "sha256").hexdigest()
+        manifest = {
+            "method": "Within-participant all-trial evoked RMS in response window divided by its baseline temporal SD (ddof=0), converted by 20 log10; sensor dB values averaged across participants for maps.",
+            "sampling_hz": 250,
+            "baseline_ms": [-100, 0],
+            "overall_ms": intervals[-1],
+            "windows_ms": intervals[:-1],
+            "overall_window_id": len(intervals),
+            "inputs": hashes,
+            "head_motion_unit": "cm",
+        }
+        (work / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        for name in [*tables, "manifest.json"]:
+            (work / name).replace(output / name)
+    print(f"Saved Figure 6 and 7 inputs to {output.resolve()}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -627,13 +728,27 @@ def main():
         type=Path,
         help="Override the default evoked-response results directory.",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--quality-data",
+        action="store_true",
+        help="Rebuild Figure 6 and 7 tables from raw MEG headers, events and epochs.",
+    )
+    mode.add_argument(
         "--scores-only",
         action="store_true",
         help="Write the split-half tables without rendering evoked-response panels.",
     )
     args = parser.parse_args()
     epochs_dir, output_dir = args.epochs_dir, args.output_dir
+    if args.quality_data:
+        config = DataConfig()
+        export_quality_data(
+            config,
+            epochs_dir or config.derivatives_root / "epochs",
+            output_dir or config.results_root / "quality-data",
+        )
+        return
     if epochs_dir is None or output_dir is None:
         config = DataConfig()
         epochs_dir = epochs_dir or config.derivatives_root / "epochs"

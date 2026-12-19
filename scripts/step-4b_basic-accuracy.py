@@ -126,14 +126,20 @@ def plot_accuracy_violin_box(
 
 
 # %%
-def render_panel(config, *, table_path=None, **layout):
-    """Render Figure 6a from the configured detailed events."""
+def accuracy_table(config):
+    """One proportion correct per participant, modality and run."""
     files = get_files(config.derivatives_root / "detailed_events")
     acc = extract_accuracy({sub: files[sub] for sub in config.subjects if sub in files})
     df = acc.rename(columns={"session": "modality", "accuracy": "acc"})
     df["modality"] = df["modality"].str.strip().str.upper()
     df["sub"] = df["sub"].astype(int)
     df = df.loc[df["modality"].isin(["EEG", "MEG"]), ["sub", "modality", "acc", "run"]]
+    return df.sort_values(["sub", "modality", "run"]).reset_index(drop=True)
+
+
+def render_panel(config, *, table_path=None, **layout):
+    """Render Figure 6a from the configured detailed events."""
+    df = accuracy_table(config)
     if table_path is not None:
         df.to_csv(table_path, index=False)
 
