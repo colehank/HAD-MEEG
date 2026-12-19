@@ -339,15 +339,15 @@ def build_overview(style, table):
     timeline = element(task, "g", id="trial-timeline")
     high, low = 296, 307
     video_s, fixation_s, fifth_fixation_s = 2, 1, 4
-    diameter, dot_gap = ellipsis_dimensions(
-        style, style["width_mm"] / float(fig.get("viewBox").split()[2]), rule
+    length, gap = ellipsis_dimensions(
+        style, style["width_mm"] / float(fig.get("viewBox").split()[2])
     )
-    # Align the outer ink edges of the continuation dots to the bottom run
-    # bracket, rather than insetting the whole time course from that boundary.
-    left_center = x0 - rule / 2 + 1.5 * diameter + dot_gap
-    right_center = end_x + rule / 2 - 1.5 * diameter - dot_gap
-    left_limit = ellipsis_geometry(left_center, diameter, dot_gap)[1]
-    right_limit = ellipsis_geometry(right_center, diameter, dot_gap)[0]
+    # The visible dash ends share the outer bounds of the run bracket.
+    _, _, marks = ellipsis_geometry(0, length, gap)
+    left_center = x0 - rule / 2 - marks[0][0]
+    right_center = end_x + rule / 2 - marks[-1][1]
+    left_limit = ellipsis_geometry(left_center, length, gap)[1]
+    right_limit = ellipsis_geometry(right_center, length, gap)[0]
     # Show the end of the preceding clip and the start of the following clip.
     # The five complete clips still have 1-s fixation gaps within the group,
     # with a 4-s fixation after every fifth clip.
@@ -385,10 +385,16 @@ def build_overview(style, table):
         ("left", left_center),
         ("right", right_center),
     ):
-        dots = draw_ellipsis(
-            timeline, center, high, diameter, dot_gap, key=f"trial-ellipsis-{side}"
+        marks = draw_ellipsis(
+            timeline,
+            center,
+            high,
+            length,
+            gap,
+            width=rule,
+            key=f"trial-ellipsis-{side}",
         )
-        dots.set("data-line-id", "trial-signal")
+        marks.set("data-line-id", "trial-signal")
     for x, y, label in (
         (timeline_x(focus_onset + video_s / 2), high - 4, "2 s"),
         (timeline_x(focus_onset + video_s + fixation_s / 2), low + 14, "1 s"),

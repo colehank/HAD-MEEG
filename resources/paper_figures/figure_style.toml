@@ -37,8 +37,9 @@ workflow_tool_right_mm = 6
 workflow_tool_bottom_mm = 1.5
 workflow_legend_label_mm = 3
 workflow_legend_gap_mm = 15
-# Ellipsis dots inherit their connected line's stroke width.
-ellipsis_gap_mm = 0.5
+# Three continuation dashes inherit the connected line's width and baseline.
+ellipsis_dash_mm = 1.9
+ellipsis_gap_mm = 1.1
 
 [fig4]
 channel_label_halo_alpha = 0.8

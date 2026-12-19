@@ -14,11 +14,32 @@ from src.viz.paper_figures.build import (
     extract_panel,
     fit_to_ink,
 )
+from src.viz.paper_figures.ellipsis import draw_ellipsis, position_ellipsis
 from src.viz.paper_figures.layout import ink_bounds
 from src.viz.paper_figures.svg import canvas, element
 
 
 class TestFigureExport(TestCase):
+    def test_continuation_dashes_keep_four_clear_gaps_after_repositioning(self):
+        root = canvas(200, 100, 100, "Helvetica")
+        group = draw_ellipsis(root, 25, 5, 3.8, 2.2, width=0.8, key="continuation")
+        position_ellipsis(group, 75, 20)
+        self.assertEqual(len(group), 3)
+        edge = float(group.get("data-left"))
+        for line in group:
+            self.assertEqual(line.get("stroke-linecap"), "butt")
+            self.assertEqual(float(line.get("stroke-width")), 0.8)
+            self.assertEqual(float(line.get("y1")), 20)
+            self.assertEqual(float(line.get("y2")), 20)
+            start, end = float(line.get("x1")), float(line.get("x2"))
+            self.assertAlmostEqual(start - edge, 2.2)
+            self.assertAlmostEqual(end - start, 3.8)
+            edge = end
+        self.assertAlmostEqual(float(group.get("data-right")) - edge, 2.2)
+        self.assertAlmostEqual(
+            (float(group[1].get("x1")) + float(group[1].get("x2"))) / 2, 75
+        )
+
     def test_fixed_width_and_panel_scale_with_offset_viewbox(self):
         root = canvas(200, 100, 100, "Helvetica")
         root.set("viewBox", "-10 4 200 100")

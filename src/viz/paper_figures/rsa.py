@@ -15,7 +15,7 @@ from src.config import RESOURCES_ROOT
 from src.rsa.fusion import RDM_FILE, SAMPLE_MS
 from src.rsa.pre import RDM_LIMITS, RDM_TIMES_MS, example_indices
 
-from .ellipsis import draw_ellipsis, ellipsis_dimensions
+from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
 from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
 
 EARLY = "#5e9dc3"
@@ -179,9 +179,14 @@ def load_inputs(table):
 def draw_rdm_examples(fig, style, matrices, samples):
     group = element(fig, "g", id="example-rdms")
     axis_y = 257
-    omitted = (20, 298)
-    diameter, dot_gap = ellipsis_dimensions(
-        style, style["width_mm"] / 650, RSA["axis_width"]
+    length, gap = ellipsis_dimensions(style, style["width_mm"] / 650)
+    _, _, spans = ellipsis_geometry(0, length, gap)
+    # Keep the marks inside the outer diamond edges when changing dash length.
+    first, pitch, half = 60, 99, 32
+    last = first + (len(RDM_TIMES_MS) - 1) * pitch
+    omitted = (
+        first - half * sqrt(2) - spans[0][0],
+        last + half * sqrt(2) - spans[-1][1],
     )
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):
@@ -192,7 +197,7 @@ def draw_rdm_examples(fig, style, matrices, samples):
             data_target_ms=time,
             data_sample_ms=int(samples[number]),
         )
-        x, half = 60 + 99 * number, 32
+        x = first + pitch * number
         y = axis_y - half
         side = half * sqrt(2)
         square = element(
@@ -226,7 +231,15 @@ def draw_rdm_examples(fig, style, matrices, samples):
         )
         path(example, f"M{x},{axis_y} v3.5", width=RSA["axis_width"])
     ends = [
-        draw_ellipsis(group, x, axis_y, diameter, dot_gap, key=f"rdm-ellipsis-{number}")
+        draw_ellipsis(
+            group,
+            x,
+            axis_y,
+            length,
+            gap,
+            width=RSA["axis_width"],
+            key=f"rdm-ellipsis-{number}",
+        )
         for number, x in enumerate(omitted)
     ]
     path(

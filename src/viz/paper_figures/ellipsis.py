@@ -1,38 +1,30 @@
-"""Three-dot continuations with equal visible clearances and a shared centerline."""
-
-from math import isclose
+"""Three short, equally spaced continuation dashes on the connected baseline."""
 
 from .svg import element
 
 
-def ellipsis_dimensions(style, mm_per_unit, line_width):
-    """Match dot diameter to the connected stroke; retain the physical clear gap."""
-    return line_width, style["layout"]["ellipsis_gap_mm"] / mm_per_unit
+def ellipsis_dimensions(style, mm_per_unit):
+    """Convert shared physical dash length and clear gap to drawing units."""
+    layout = style["layout"]
+    return layout["ellipsis_dash_mm"] / mm_per_unit, layout[
+        "ellipsis_gap_mm"
+    ] / mm_per_unit
 
 
-def ellipsis_geometry(center, diameter, gap):
-    """Return line ends and dot centers; all four ink-to-ink gaps equal gap."""
-    if diameter <= 0 or gap <= 0:
-        raise ValueError("Ellipsis diameter and gap must be positive.")
-    radius = diameter / 2
-    half_width = (3 * diameter + 4 * gap) / 2
-    left, right = center - half_width, center + half_width
-    dots = tuple(center + offset * (diameter + gap) for offset in (-1, 0, 1))
-    clearances = (
-        dots[0] - radius - left,
-        dots[1] - dots[0] - diameter,
-        dots[2] - dots[1] - diameter,
-        right - dots[2] - radius,
-    )
-    assert all(isclose(value, gap, rel_tol=1e-9, abs_tol=1e-9) for value in clearances)
-    return left, right, dots
+def ellipsis_geometry(center, length, gap):
+    """Return the adjacent line ends and three segments with four equal clear gaps."""
+    if length <= 0 or gap <= 0:
+        raise ValueError("Continuation length and gap must be positive.")
+    starts = (center + i * (length + gap) - length / 2 for i in (-1, 0, 1))
+    segments = tuple((start, start + length) for start in starts)
+    return segments[0][0] - gap, segments[-1][1] + gap, segments
 
 
 def position_ellipsis(group, center, y):
-    """Position existing SVG dots without depending on font metrics."""
-    diameter = float(group.get("data-dot-diameter"))
-    gap = float(group.get("data-dot-gap"))
-    left, right, dots = ellipsis_geometry(center, diameter, gap)
+    """Reposition the three dashes together after panel packing."""
+    length = float(group.get("data-dash-length"))
+    gap = float(group.get("data-dash-gap"))
+    left, right, segments = ellipsis_geometry(center, length, gap)
     for name, value in (
         ("center-x", center),
         ("left", left),
@@ -40,14 +32,16 @@ def position_ellipsis(group, center, y):
         ("y", y),
     ):
         group.set(f"data-{name}", f"{value:.10g}")
-    for node, x in zip(group, dots, strict=True):
-        node.set("cx", f"{x:.10g}")
-        node.set("cy", f"{y:.10g}")
+    for node, (start, end) in zip(group, segments, strict=True):
+        node.set("x1", f"{start:.10g}")
+        node.set("x2", f"{end:.10g}")
+        node.set("y1", f"{y:.10g}")
+        node.set("y2", f"{y:.10g}")
 
 
-def draw_ellipsis(parent, center, y, diameter, gap, *, key, color="#161616"):
-    group = element(parent, "g", id=key, data_dot_diameter=diameter, data_dot_gap=gap)
+def draw_ellipsis(parent, center, y, length, gap, *, width, key, color="#161616"):
+    group = element(parent, "g", id=key, data_dash_length=length, data_dash_gap=gap)
     for _ in range(3):
-        element(group, "circle", r=diameter / 2, fill=color)
+        element(group, "line", stroke=color, stroke_width=width, stroke_linecap="butt")
     position_ellipsis(group, center, y)
     return group

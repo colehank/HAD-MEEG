@@ -109,10 +109,8 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
     dx = cfg["depth_step"]
     dy = cfg["line_height"] if line_height is None else line_height
     font = cfg["font_size"]
-    diameter, dot_gap = ellipsis_dimensions(
-        style, style["width_mm"] / 620, cfg["line_width"]
-    )
-    _, half_width, _ = ellipsis_geometry(0, diameter, dot_gap)
+    length, gap = ellipsis_dimensions(style, style["width_mm"] / 620)
+    _, _, spans = ellipsis_geometry(0, length, gap)
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 
     rows, spines = [], []
@@ -159,18 +157,19 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
             id=f"{parent.get('id')}-branch-{row}",
         )
         if key == "…":
-            # Directory continuations start where an ordinary entry's text starts;
-            # the leading gap is the label indent, not the axis-break dot spacing.
-            dots = draw_ellipsis(
+            # Align the start of the first dash with an ordinary entry's text.
+            marks = draw_ellipsis(
                 parent,
-                label_x + half_width - dot_gap,
+                label_x - spans[0][0],
                 py - 2.4,
-                diameter,
-                dot_gap,
+                length,
+                gap,
+                width=cfg["line_width"],
+                color=cfg["line_color"],
                 key=f"{parent.get('id')}-ellipsis-{row}",
             )
-            dots.set("data-line-id", f"{parent.get('id')}-branch-{row}")
-            dots.set("data-line-label-gap", str(cfg["label_gap"]))
+            marks.set("data-line-id", f"{parent.get('id')}-branch-{row}")
+            marks.set("data-line-label-gap", str(cfg["label_gap"]))
         else:
             text(
                 parent,

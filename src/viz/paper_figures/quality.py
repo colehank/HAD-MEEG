@@ -590,7 +590,7 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     else:
         _place_y_title(fig, np.mean(row_centers), TARGETS, SIZES)
     # The baseline spans the same width as the participant axes.
-    # Replace omitted time spans with three dots on the baseline.
+    # Omitted time spans use the shared three-dash continuation.
     gap_centers = [
         (column_centers[index + 1] + column_centers[index + 2]) / 2
         for index in range(N_WINDOWS - 1)
@@ -603,9 +603,9 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
     axis_segments = [(left_mm, separator_x - overall_gap / 2)]
     start = separator_x + overall_gap / 2
     axis_line_width = ax.spines["bottom"].get_linewidth()
-    dot_diameter, dot_gap = ellipsis_dimensions(style, 1, axis_line_width * 25.4 / 72)
+    dash_length, dash_gap = ellipsis_dimensions(style, 1)
     for center in gap_centers:
-        left, right, _ = ellipsis_geometry(center, dot_diameter, dot_gap)
+        left, right, _ = ellipsis_geometry(center, dash_length, dash_gap)
         axis_segments.append((start, left))
         start = right
     axis_segments.append((start, plot_right))
@@ -625,19 +625,18 @@ def _plot_snr_regions(panel, scores, map_data, coords, style):
             )
         )
     for index, center in enumerate(gap_centers):
-        _, _, dots = ellipsis_geometry(center, dot_diameter, dot_gap)
-        time_ax.plot(
-            dots,
-            [0, 0, 0],
-            transform=axis_transform,
-            linestyle="none",
-            marker="o",
-            markersize=dot_diameter * 72 / 25.4,
-            color="black",
-            markeredgewidth=0,
-            clip_on=False,
-            gid=f"snr-axis-break-{index}",
-        )
+        _, _, spans = ellipsis_geometry(center, dash_length, dash_gap)
+        for segment, (x0, x1) in enumerate(spans):
+            time_ax.plot(
+                [x0, x1],
+                [0, 0],
+                transform=axis_transform,
+                linewidth=axis_line_width,
+                solid_capstyle="butt",
+                color="black",
+                clip_on=False,
+                gid=f"snr-axis-break-{index}-{segment}",
+            )
     overall_text = time_ax.get_xticklabels()[0]
     overall_text.set_gid("snr-overall-label")
     # Two independent short separators, each exactly as tall as its head
