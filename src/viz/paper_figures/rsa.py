@@ -86,12 +86,13 @@ def draw_rois(fig):
         )
     ):
         element(gradient, "stop", offset=index / 10, stop_color=color)
-    element(group, "rect", x=155, y=120, width=140, height=4, fill="url(#rdm-colors)")
+    legend = element(group, "g", id="rdm-legend")
+    element(legend, "rect", x=155, y=120, width=140, height=4, fill="url(#rdm-colors)")
     for x, limit in zip((149, 301), RDM_LIMITS, strict=True):
         label = str(limit).replace("-", "−")
-        text(group, x, 125, label, 7.5, anchor="middle", role="tick")
+        text(legend, x, 125, label, 7.5, anchor="middle", role="tick")
     text(
-        group,
+        legend,
         225,
         137,
         "Dissimilarity",

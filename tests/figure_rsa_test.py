@@ -13,12 +13,31 @@ from scipy.stats import spearmanr
 from src.config import RESOURCES_ROOT
 from src.rsa.pre import TimeRDM, RDM_TIMES_MS, example_indices
 from src.viz.paper_figures import FIGURE_RESOURCES
-from src.viz.paper_figures.build import FIGURES, PANELS
+from src.viz.paper_figures.build import FIGURES, PANELS, build_svg
+from src.viz.paper_figures.layout import ink_bounds
 from src.viz.paper_figures.rsa import build_rsa, load_curves
 from src.viz.paper_figures.svg import XLINK
 
 
 class TestPaperRDM(TestCase):
+    def test_colorbar_and_title_center_on_ventral_views(self):
+        config = tomllib.loads((FIGURE_RESOURCES / "figure_style.toml").read_text())
+        style = config["default"] | {
+            "layout": config["layout"],
+            "typography": config["typography"],
+        }
+        fig = build_svg("fig8", style, generated=None)
+        legend = fig.find(".//*[@id='rdm-legend']")
+        self.assertIn("Dissimilarity", list(legend.itertext()))
+
+        def midpoint(*ids):
+            _, top, _, bottom = ink_bounds(fig, ids, dpi=600)
+            return (top + bottom) / 2
+
+        self.assertAlmostEqual(
+            midpoint("rdm-legend"), midpoint("ventral-left", "ventral-right"), delta=0.1
+        )
+
     def test_negative_pearson_preserves_spearman(self):
         x = np.random.default_rng(48).normal(size=(20, 11, 3))
         new = TimeRDM.compute(x)

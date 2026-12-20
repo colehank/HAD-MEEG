@@ -313,6 +313,13 @@ def match_rdm_width(root, masks, bounds, width):
     bounds["example-rdms"] = mask_bounds(masks["example-rdms"])
 
 
+def align_rdm_legend(root, width):
+    """Centre the colour scale, ticks and title on the visible ventral views."""
+    _, top, _, bottom = ink_bounds(root, ("ventral-left", "ventral-right"), dpi=508)
+    _, start, _, end = ink_bounds(root, ("rdm-legend",), dpi=508)
+    translate_panel(root, ("rdm-legend",), 0, (top + bottom - start - end) / 2, width)
+
+
 def align_workflow_notes(root, style):
     gaps = style["layout"]
     for note in list(root.iter(TEXT)):
@@ -506,3 +513,6 @@ def pack_panels(root, figure, style):
     view_width = float(root.get("viewBox").split()[2])
     root.set("viewBox", f"0 0 {view_width:g} {height_mm * view_width / width:.8g}")
     root.set("height", f"{height_mm:.8g}mm")
+    if figure == "fig8":
+        # Align within panel a without shifting either of the two time axes.
+        align_rdm_legend(root, width)
