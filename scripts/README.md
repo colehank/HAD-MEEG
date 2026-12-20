@@ -42,6 +42,8 @@ Figure 4 uses sub-01, run-01 from each recording session. Panel b shows 275–29
 
 Figure 6 shows recognition accuracy and MEG head motion. Figure 7 shows the participant SNR distributions and sensor maps for 0–2000 ms and four consecutive 500-ms windows. Both figures read the compact tables from `resources/paper_figures/quality-data/` and share the `[quality]` settings in `figure_style.toml`. Use `--quality-data-dir` to supply recomputed tables with a matching manifest.
 
+Figure 8a uses separate left and right S1200 midthickness surfaces with the Early and Lateral masks in `resources/rois/`. The upper row shows oblique lateral views and the lower row shows oblique medial views. All four projections share one scale. The figure builder uses the bundled images in `resources/paper_figures/assets/fig8/`. To regenerate them from the meshes and masks, run `uv run --frozen scripts/render_fig8_rois.py` with a C++17 compiler available as `c++` or via `CXX`, then rebuild Figure 8.
+
 Figure 8 uses the native 250 Hz samples. MEG runs are already aligned to each participant’s first run in step 2a. Step 2b pools trials of the same category by channel name without mapping between participants. Step 5b computes group RDMs as negative Pearson correlations (−r), followed by Spearman correlations with the fMRI RDMs. The pointwise 95% intervals use 1,000 paired bootstrap draws of category pairs with seed 20261125. The labels 250, 500 and 750 ms refer to the nearest samples at 248, 500 and 748 ms, with ties resolved toward the earlier sample.
 
 To keep intermediate tables for inspection, run the steps below with `MEEG_RESULTS_ROOT=results`. The figure builder reads both the matrices and time courses from the same directory.

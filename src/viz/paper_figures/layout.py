@@ -314,10 +314,10 @@ def match_rdm_width(root, masks, bounds, width):
 
 
 def align_rdm_legend(root, width):
-    """Centre the colour scale, ticks and title on the visible ventral views."""
-    _, top, _, bottom = ink_bounds(root, ("ventral-left", "ventral-right"), dpi=508)
-    _, start, _, end = ink_bounds(root, ("rdm-legend",), dpi=508)
-    translate_panel(root, ("rdm-legend",), 0, (top + bottom - start - end) / 2, width)
+    """Align the bottom of the colour key to the medial-view silhouettes."""
+    bottom = ink_bounds(root, ("medial-left", "medial-right"), dpi=508)[3]
+    end = ink_bounds(root, ("rdm-legend",), dpi=508)[3]
+    translate_panel(root, ("rdm-legend",), 0, bottom - end, width)
 
 
 def align_workflow_notes(root, style):
@@ -417,6 +417,18 @@ def pack_panels(root, figure, style):
             rows[key] = label_row((key,), masks, bounds, letters, label_gap)
     if figure == "fig8":
         first, second, curves = [bounds[key] for key in keys]
+        # The highest tick label overhangs the MEG plot. Start the ROI row
+        # at the plot itself so both columns have matching upper edges.
+        spine = root.find(".//*[@id='rsa-meg-y-axis']")
+        top = ink_bounds(root, ("rsa-meg-y-axis",))[1]
+        cap = (
+            float(spine.get("stroke-width"))
+            * millimetres_per_unit(root, spine, width)
+            / 2
+        )
+        tick_overhang = round((top + cap - curves[1]) / MM_PER_PIXEL) * MM_PER_PIXEL
+        ascent, header = rows["roi-reference"]
+        rows["roi-reference"] = ascent, header + tick_overhang
         rdm_axis = root.find(".//*[@id='rdm-example-x-axis']")
         rdm_baseline = (
             ("rdm-example-x-axis",)
@@ -425,7 +437,7 @@ def pack_panels(root, figure, style):
         )
         rdm_bottom = ink_bounds(root, rdm_baseline)[3]
         spine_bottom = ink_bounds(root, ("rsa-eeg-x-axis",))[3]
-        lower_row = first[3] - first[1] + gap + rows["example-rdms"][1]
+        lower_row = tick_overhang + first[3] - first[1] + gap + rows["example-rdms"][1]
         translate_panel(
             root,
             ("rsa-eeg",),

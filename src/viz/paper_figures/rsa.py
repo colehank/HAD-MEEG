@@ -20,6 +20,9 @@ from .svg import ASSETS, XLINK, canvas, element, image, panel_letter, path, text
 
 EARLY = "#5e9dc3"
 LATERAL = "#f5a64c"
+# A square rotated by 45 degrees spans the height of one time-course plot.
+TRACE_HEIGHT = 83
+RDM_SIDE = TRACE_HEIGHT / sqrt(2)
 RSA = {
     "line_width": 1.3,
     "axis_width": 0.8,
@@ -30,40 +33,60 @@ RSA = {
 }
 
 
+def draw_hemispheres(group, left, top):
+    """Place the four native hemispheres at one scale with their occipital poles inwards."""
+    assets = ASSETS / "fig8"
+    views = ("lateral", "medial")
+    sizes = {}
+    for view in views:
+        for side in ("left", "right"):
+            key = f"{view}-{side}"
+            with Image.open(assets / f"brain-{key}.png") as im:
+                sizes[key] = im.size
+    # Position the opposing ventral contours, allowing their transparent
+    # corners to overlap. All lengths here are in the same SVG coordinates.
+    half_width, gutter, row_pitch = 68.1, 1.9, 41.5
+    scale = half_width / max(w for w, _ in sizes.values())
+    cx = left + half_width + gutter / 2
+    cy = (
+        top + scale * max(sizes[f"lateral-{side}"][1] for side in ("left", "right")) / 2
+    )
+    for key, (w, h) in sizes.items():
+        x = cx - gutter / 2 - w * scale if key.endswith("left") else cx + gutter / 2
+        y = cy + (row_pitch if key.startswith("medial") else 0) - h * scale / 2
+        image(group, assets / f"brain-{key}.png", x, y, w * scale, h * scale, id=key)
+
+
 def draw_rois(fig):
     group = element(fig, "g", id="roi-reference")
     panel_letter(group, 7, 20, "a")
-    assets = ASSETS / "fig7"
-    brain_width = 55
-    for view, y, h in (("lateral", 30, 38), ("medial", 70, 38), ("ventral", 111, 25)):
-        for side, x in (("left", 22), ("right", 78)):
-            orientation = (
-                {"transform": f"rotate(180 {x + brain_width / 2} {y + h / 2})"}
-                if (view, side) == ("ventral", "left")
-                else {}
-            )
-            image(
-                group,
-                assets / f"brain-{view}-{side}.png",
-                x,
-                y,
-                brain_width,
-                h,
-                id=f"{view}-{side}",
-                **orientation,
-            )
+    top, right = 34, 301
+    draw_hemispheres(group, 22, top)
+    gap = 11
+    left = right - 2 * RDM_SIDE - gap
     with np.load(RESOURCES_ROOT / "fmri-rdms.npz") as fmri:
         matrices = {roi: fmri[roi] for roi in ("EV", "LS")}
     for name, roi, color, x in (
-        ("Early", "EV", EARLY, 154),
-        ("Lateral", "LS", LATERAL, 229),
+        ("Early", "EV", EARLY, left),
+        ("Lateral", "LS", LATERAL, right - RDM_SIDE),
     ):
-        rdm_texture(group, matrices[roi], x, 34, 68, key=f"{name.lower()}-rdm")
-        element(group, "rect", x=x + 40, y=42, width=25, height=7, fill=color)
+        # The first row is transparent because we omit the main diagonal.
+        y = top - RDM_SIDE / len(matrices[roi])
+        rdm_texture(group, matrices[roi], x, y, RDM_SIDE, key=f"{name.lower()}-rdm")
+        center = x + 0.754 * RDM_SIDE
+        element(
+            group,
+            "rect",
+            x=center - 13.7,
+            y=top + 5.8,
+            width=27.4,
+            height=6.3,
+            fill=color,
+        )
         text(
             group,
-            x + 52.5,
-            58,
+            center,
+            top + 20.65,
             name,
             RSA["label_size"],
             anchor="middle",
@@ -87,14 +110,23 @@ def draw_rois(fig):
     ):
         element(gradient, "stop", offset=index / 10, stop_color=color)
     legend = element(group, "g", id="rdm-legend")
-    element(legend, "rect", x=155, y=120, width=140, height=4, fill="url(#rdm-colors)")
-    for x, limit in zip((149, 301), RDM_LIMITS, strict=True):
+    # Account for the wider minus sign at the low end of the bar.
+    element(
+        legend,
+        "rect",
+        x=left + 11.6,
+        y=100.95,
+        width=right - left - 17.2,
+        height=4.25,
+        fill="url(#rdm-colors)",
+    )
+    for x, limit in zip((left + 4.7, right - 1.8), RDM_LIMITS, strict=True):
         label = str(limit).replace("-", "−")
-        text(legend, x, 125, label, 7.5, anchor="middle", role="tick")
+        text(legend, x, 106.3, label, 7.5, anchor="middle", role="tick")
     text(
         legend,
-        225,
-        137,
+        (left + right) / 2,
+        117.45,
         "Dissimilarity",
         RSA["label_size"],
         anchor="middle",
@@ -119,14 +151,9 @@ def rdm_texture(parent, matrix, x, y, side, *, key=None, clip=None):
         mpl.colors.Normalize(*RDM_LIMITS)(matrix), bytes=True
     )
     rgba[~lower] = (255, 255, 255, 0)
-    # Retain the original fMRI panel's 30 px border. The rotated M/EEG
-    # triangles meet along the diagonal and need no padding.
-    pixels, padding = (1080, 0) if clip else (924, 30)
+    # Six texture pixels per category, without a border, for every modality.
+    pixels = matrix.shape[0] * 6
     cells = Image.fromarray(rgba).resize((pixels, pixels), Image.Resampling.NEAREST)
-    if padding:
-        frame = Image.new("RGBA", (pixels + 2 * padding,) * 2, (255, 255, 255, 0))
-        frame.paste(cells, (padding, padding))
-        cells = frame
     data = BytesIO()
     cells.save(data, format="PNG")
     node = element(
@@ -183,11 +210,11 @@ def draw_rdm_examples(fig, style, matrices, samples):
     length, gap = ellipsis_dimensions(style, style["width_mm"] / 650)
     _, _, spans = ellipsis_geometry(0, length, gap)
     # Keep the marks inside the outer diamond edges when changing dash length.
-    first, pitch, half = 60, 99, 32
+    first, pitch, half = 60, 99, TRACE_HEIGHT / 2
     last = first + (len(RDM_TIMES_MS) - 1) * pitch
     omitted = (
-        first - half * sqrt(2) - spans[0][0],
-        last + half * sqrt(2) - spans[-1][1],
+        first - half - 3.75 - spans[0][0],
+        last + half + 3.75 - spans[-1][1],
     )
     panel_letter(group, 7, 156, "b")
     for number, time in enumerate(RDM_TIMES_MS):
@@ -200,7 +227,7 @@ def draw_rdm_examples(fig, style, matrices, samples):
         )
         x = first + pitch * number
         y = axis_y - half
-        side = half * sqrt(2)
+        side = RDM_SIDE
         square = element(
             example, "g", id=f"rdm-{time}ms", transform=f"translate({x} {y}) rotate(45)"
         )
@@ -320,7 +347,8 @@ def draw_curves(fig, groups, style):
         / 72
         * units_per_mm
     )
-    for modality, top, bottom in (("meg", 35, 118), ("eeg", 155, 238)):
+    for modality, top in (("meg", 35), ("eeg", 155)):
+        bottom = top + TRACE_HEIGHT
         group = element(curves, "g", id=f"rsa-{modality}")
 
         def x(time):
@@ -362,7 +390,7 @@ def draw_curves(fig, groups, style):
             RSA["label_size"],
             role="plot_label",
         )
-        path(group, f"M{left},{top} V{bottom}", width=axis)
+        path(group, f"M{left},{top} V{bottom}", width=axis, id=f"rsa-{modality}-y-axis")
         for tick in (0, 0.08, 0.16):
             at = y(tick)
             path(group, f"M{left - 4},{at} h4", width=axis)

@@ -20,7 +20,7 @@ from src.viz.paper_figures.svg import XLINK
 
 
 class TestPaperRDM(TestCase):
-    def test_colorbar_and_title_center_on_ventral_views(self):
+    def test_oblique_rois_and_rdm_alignment(self):
         config = tomllib.loads((FIGURE_RESOURCES / "figure_style.toml").read_text())
         style = config["default"] | {
             "layout": config["layout"],
@@ -30,12 +30,52 @@ class TestPaperRDM(TestCase):
         legend = fig.find(".//*[@id='rdm-legend']")
         self.assertIn("Dissimilarity", list(legend.itertext()))
 
-        def midpoint(*ids):
-            _, top, _, bottom = ink_bounds(fig, ids, dpi=600)
-            return (top + bottom) / 2
+        def box(*ids):
+            return ink_bounds(fig, ids, dpi=508)
 
+        self.assertIsNone(fig.find(".//*[@id='ventral-left']"))
+        scales = []
+        for view in ("lateral", "medial"):
+            left = fig.find(f".//*[@id='{view}-left']")
+            right = fig.find(f".//*[@id='{view}-right']")
+            self.assertNotEqual(
+                left.get(f"{{{XLINK}}}href"), right.get(f"{{{XLINK}}}href")
+            )
+            for image in (left, right):
+                raw = b64decode(image.get(f"{{{XLINK}}}href").split(",", 1)[1])
+                with Image.open(BytesIO(raw)) as im:
+                    scales.extend(
+                        [
+                            float(image.get("width")) / im.width,
+                            float(image.get("height")) / im.height,
+                        ]
+                    )
+            self.assertLess(box(view + "-left")[2], box(view + "-right")[0])
+        self.assertAlmostEqual(min(scales), max(scales), places=6)
         self.assertAlmostEqual(
-            midpoint("rdm-legend"), midpoint("ventral-left", "ventral-right"), delta=0.1
+            box("rdm-legend")[3], box("medial-left", "medial-right")[3], delta=0.1
+        )
+        self.assertAlmostEqual(
+            box("lateral-left", "lateral-right")[1], box("early-rdm")[1], delta=0.12
+        )
+        a, b = box("roi-reference"), box("example-rdms")
+        self.assertAlmostEqual(a[0], b[0], delta=0.15)
+        self.assertAlmostEqual(a[2], b[2], delta=0.15)
+        self.assertAlmostEqual(b[1] - a[3], style["layout"]["panel_gap_mm"], delta=1)
+        self.assertAlmostEqual(
+            box("rdm-example-x-axis")[3], box("rsa-eeg-x-axis")[3], delta=0.1
+        )
+        self.assertAlmostEqual(
+            box("rdm-250ms")[1], box("rsa-eeg-y-axis")[1], delta=0.35
+        )
+        nodes = [fig.find(f".//*[@id='{name}-rdm']") for name in ("early", "lateral")]
+        nodes.extend(
+            fig.find(f".//*[@id='rdm-{time}-{modality}']/{{*}}image")
+            for time in RDM_TIMES_MS
+            for modality in ("meg", "eeg")
+        )
+        self.assertEqual(
+            len({node.get(k) for node in nodes for k in ("width", "height")}), 1
         )
 
     def test_negative_pearson_preserves_spearman(self):
@@ -76,11 +116,10 @@ class TestPaperRDM(TestCase):
         self.assertEqual(len(fig.xpath("//*[starts-with(@id, 'rdm-ellipsis-')]")), 2)
         pairs = np.tril_indices(180, -1)
 
-        def check_cells(node, matrix, inset=0):
+        def check_cells(node, matrix):
             raw = b64decode(node.get(f"{{{XLINK}}}href").split(",", 1)[1])
             with Image.open(BytesIO(raw)) as im:
-                if inset:
-                    im = im.crop((inset, inset, im.width - inset, im.height - inset))
+                self.assertEqual(im.size, (1080, 1080))
                 seen = np.asarray(im.resize(matrix.shape, Image.Resampling.NEAREST))
             expected = mpl.colormaps["RdBu_r"]((matrix[pairs] + 1) / 2, bytes=True)
             np.testing.assert_array_equal(seen[pairs], expected)
@@ -91,7 +130,7 @@ class TestPaperRDM(TestCase):
         ):
             np.testing.assert_array_equal(fmri["order"], eeg_meg["class_order"])
             for roi, name in (("EV", "early"), ("LS", "lateral")):
-                check_cells(fig.find(f".//*[@id='{name}-rdm']"), fmri[roi], inset=30)
+                check_cells(fig.find(f".//*[@id='{name}-rdm']"), fmri[roi])
             np.testing.assert_array_equal(eeg_meg["times_ms"], [248, 500, 748])
             for idx, ms in enumerate(RDM_TIMES_MS):
                 label = fig.find(f".//*[@id='rdm-time-label-{idx + 1}']")
