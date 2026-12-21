@@ -5,6 +5,7 @@ from unittest import TestCase
 import pymupdf
 from PIL import Image
 
+from src.viz.paper_figures.bids_tree import TREE, build_bids_tree
 from src.viz.paper_figures.build import (
     A4_LANDSCAPE_PT,
     COMBINED_PDF,
@@ -20,6 +21,24 @@ from src.viz.paper_figures.svg import canvas, element
 
 
 class TestFigureExport(TestCase):
+    def test_omitted_directory_entries_use_three_dots_in_the_label_column(self):
+        root = build_bids_tree({"width_mm": 297, "font": "Helvetica"})
+        omissions = root.xpath("//*[contains(@id, '-ellipsis-')]")
+        self.assertEqual(len(omissions), 9)
+        for group in omissions:
+            branch = root.find(f".//*[@id='{group.get('data-line-id')}']")
+            start, length = branch.get("d")[1:].split(" h")
+            x, y = map(float, start.split(","))
+            dots = group.xpath("./*[local-name()='circle']")
+            self.assertEqual(len(dots), 3)
+            first = x + float(length) + TREE["label_gap"]
+            for i, dot in enumerate(dots):
+                self.assertAlmostEqual(float(dot.get("cy")), y)
+                self.assertAlmostEqual(
+                    float(dot.get("cx")) - float(dot.get("r")),
+                    first + i * TREE["dot_spacing"],
+                )
+
     def test_continuation_dashes_keep_four_clear_gaps_after_repositioning(self):
         root = canvas(200, 100, 100, "Helvetica")
         group = draw_ellipsis(root, 25, 5, 3.8, 2.2, width=0.8, key="continuation")

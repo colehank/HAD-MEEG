@@ -1,6 +1,5 @@
 """Figure 5 – representative paths from the current HAD-MEEG BIDS dataset."""
 
-from .ellipsis import draw_ellipsis, ellipsis_dimensions, ellipsis_geometry
 from .svg import canvas, element, panel_letter, path, text
 
 SUBJECT = "sub-01"
@@ -17,6 +16,8 @@ TREE = {
     "line_color": "#161616",
     "depth_step": 11,
     "label_gap": 3,
+    "dot_radius": 0.625,
+    "dot_spacing": 3.05,
     "font_size": 8.2,
     "directory_color": "#23638f",
 }
@@ -104,13 +105,11 @@ def examples():
     return root, raw, derivatives
 
 
-def draw_tree(parent, x, y, root, children, *, style, line_height=None):
+def draw_tree(parent, x, y, root, children, *, line_height=None):
     cfg = TREE
     dx = cfg["depth_step"]
     dy = cfg["line_height"] if line_height is None else line_height
     font = cfg["font_size"]
-    length, gap = ellipsis_dimensions(style, style["width_mm"] / 620)
-    _, _, spans = ellipsis_geometry(0, length, gap)
     text(parent, x, y, root, font, fill=cfg["directory_color"])
 
     rows, spines = [], []
@@ -148,28 +147,35 @@ def draw_tree(parent, x, y, root, children, *, style, line_height=None):
         py = y + row * dy
         px = x + depth * dx + 2
         label_x = px + dx
+        branch_y = py - 2.4
+        branch_id = f"{parent.get('id')}-branch-{row}"
         path(
             parent,
-            f"M{px},{py - 2.4} h{dx - cfg['label_gap']}",
+            f"M{px},{branch_y} h{dx - cfg['label_gap']}",
             width=cfg["line_width"],
             stroke=cfg["line_color"],
             linecap="butt",
-            id=f"{parent.get('id')}-branch-{row}",
+            id=branch_id,
         )
         if key == "…":
-            # Align the start of the first dash with an ordinary entry's text.
-            marks = draw_ellipsis(
+            # Omitted entries start at the text column, level with the branch.
+            marks = element(
                 parent,
-                label_x - spans[0][0],
-                py - 2.4,
-                length,
-                gap,
-                width=cfg["line_width"],
-                color=cfg["line_color"],
-                key=f"{parent.get('id')}-ellipsis-{row}",
+                "g",
+                id=f"{parent.get('id')}-ellipsis-{row}",
+                data_line_id=branch_id,
+                data_line_label_gap=cfg["label_gap"],
             )
-            marks.set("data-line-id", f"{parent.get('id')}-branch-{row}")
-            marks.set("data-line-label-gap", str(cfg["label_gap"]))
+            radius = cfg["dot_radius"]
+            for i in range(3):
+                element(
+                    marks,
+                    "circle",
+                    cx=label_x + radius + i * cfg["dot_spacing"],
+                    cy=branch_y,
+                    r=radius,
+                    fill=cfg["line_color"],
+                )
         else:
             text(
                 parent,
@@ -197,9 +203,7 @@ def build_bids_tree(style):
         line_height = (
             TREE["line_height"] if key == "raw-recordings" else TREE["left_line_height"]
         )
-        last = draw_tree(
-            group, x, y + 17, label, children, style=style, line_height=line_height
-        )
+        last = draw_tree(group, x, y + 17, label, children, line_height=line_height)
         if y + 17 + last * line_height > 428:
             raise ValueError(f"Figure 5{letter} exceeds the drawing height.")
     return fig
